@@ -2,7 +2,9 @@ package routes
 
 import (
 	"context"
+	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -17,6 +19,7 @@ import (
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/matches"
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/middleware"
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/predictions"
+	"github.com/RonaldoMeza/ApuesTec/backend/internal/ratelimit"
 	appredis "github.com/RonaldoMeza/ApuesTec/backend/internal/redis"
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/response"
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/roles"
@@ -25,12 +28,15 @@ import (
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/rooms"
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/scoring"
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/teams"
-	"github.com/RonaldoMeza/ApuesTec/backend/internal/userstats"
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/users"
+	"github.com/RonaldoMeza/ApuesTec/backend/internal/userstats"
 )
 
 func NewRouter(cfg *config.Config, db *pgxpool.Pool, redisClient *redis.Client) *gin.Engine {
 	router := gin.New()
+	if err := router.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		log.Fatalf("invalid TRUSTED_PROXIES: %v", err)
+	}
 	router.Use(
 		middleware.RequestID(),
 		middleware.Logger(),
@@ -54,19 +60,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, redisClient *redis.Client) 
 	scoringSvc := scoring.NewService(scoringRepo)
 	scoringHandler := scoring.NewHandler(scoringSvc)
 
-	scoringFn := func(ctx context.Context, match matches.MatchInfo) error {
-		sm := scoring.MatchInfo{
-			ID:        match.ID,
-			HomeScore: match.HomeScore,
-			AwayScore: match.AwayScore,
-			Status:    match.Status,
-			StartsAt:  match.StartsAt,
-		}
-		_, err := scoringSvc.CalculateAndSave(ctx, sm)
-		return err
-	}
-
-	matchSvc := matches.NewServiceWithScoring(matchRepo, teamInfoRepo, scoringFn)
+	matchSvc := matches.NewServiceWithScoring(matchRepo, teamInfoRepo, scoringSvc.RecalculateForMatch)
 	matchHandler := matches.NewHandler(matchSvc)
 
 	predictionRepo := predictions.NewRepository(db)
@@ -74,7 +68,16 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, redisClient *redis.Client) 
 	predictionHandler := predictions.NewHandler(predictionSvc)
 
 	authSvc := appauth.NewService(userRepo, authRepo, roleRepo, auditRepo, cfg)
-	authHandler := appauth.NewHandler(authSvc)
+	authHandler := appauth.NewHandler(authSvc, appauth.CookieSettings{
+		Path:     cfg.APIPrefix + "/auth",
+		Secure:   cfg.CookieSecure,
+		SameSite: sameSite(cfg.CookieSameSite),
+		MaxAge:   cfg.JWTRefreshTTL,
+	})
+	limiter := ratelimit.NewRedis(redisClient)
+	limit := func(name string, max int, window time.Duration) gin.HandlerFunc {
+		return middleware.RateLimit(limiter, name, max, window)
+	}
 
 	leaderboardRepo := leaderboard.NewRepository(db)
 	leaderboardSvc := leaderboard.NewService(leaderboardRepo)
@@ -93,7 +96,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, redisClient *redis.Client) 
 	roomMemberHandler := roommembers.NewHandler(roomMemberSvc)
 
 	roomInviteRepo := roominvites.NewRepository(db)
-	roomInviteSvc := roominvites.NewService(roomInviteRepo, roomRepo, roomRepo)
+	roomInviteSvc := roominvites.NewService(roomInviteRepo, roomRepo, roomRepo, cfg.FrontendURL)
 	roomInviteHandler := roominvites.NewHandler(roomInviteSvc)
 
 	api := router.Group(cfg.APIPrefix)
@@ -103,11 +106,11 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, redisClient *redis.Client) 
 
 		auth := api.Group("/auth")
 		{
-			auth.POST("/register", authHandler.Register)
-			auth.POST("/login", authHandler.Login)
+			auth.POST("/register", limit("register", 40, 10*time.Minute), authHandler.Register)
+			auth.POST("/login", limit("login", 20, time.Minute), authHandler.Login)
 			auth.POST("/refresh", authHandler.Refresh)
 			auth.POST("/logout", authHandler.Logout)
-			auth.POST("/google", authHandler.GoogleAuth)
+			auth.POST("/google", limit("google", 30, time.Minute), authHandler.GoogleAuth)
 
 			auth.GET("/me", appauth.AuthMiddleware(cfg.JWTAccessSecret), authHandler.Me)
 			auth.POST("/change-password", appauth.AuthMiddleware(cfg.JWTAccessSecret), authHandler.ChangePassword)
@@ -141,15 +144,15 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, redisClient *redis.Client) 
 		api.GET("/rooms/:id", userAuth, roomHandler.GetByID)
 		api.PUT("/rooms/:id", userAuth, roomHandler.Update)
 		api.PATCH("/rooms/:id/close", userAuth, roomHandler.Close)
-		api.POST("/rooms/:id/join", userAuth, roomHandler.JoinPublic)
+		api.POST("/rooms/:id/join", userAuth, limit("room_join", 10, time.Minute), roomHandler.JoinPublic)
 		api.GET("/rooms/:id/members", userAuth, roomMemberHandler.ListMembers)
 		api.PATCH("/rooms/:id/members/:userId/role", userAuth, roomMemberHandler.ChangeRole)
 		api.DELETE("/rooms/:id/members/:userId", userAuth, roomMemberHandler.RemoveMember)
 		api.POST("/rooms/:id/leave", userAuth, roomMemberHandler.Leave)
-		api.POST("/rooms/:id/invites", userAuth, roomInviteHandler.CreateInvite)
+		api.POST("/rooms/:id/invites", userAuth, limit("invite_create", 1, 10*time.Second), roomInviteHandler.CreateInvite)
 		api.GET("/rooms/:id/leaderboard", userAuth, roomHandler.GetLeaderboard)
-		api.GET("/invites/:code", roomInviteHandler.PreviewInvite)
-		api.POST("/invites/:code/join", userAuth, roomInviteHandler.JoinRoom)
+		api.GET("/invites/:code", limit("invite_preview", 60, time.Minute), roomInviteHandler.PreviewInvite)
+		api.POST("/invites/:code/join", userAuth, limit("invite_join", 10, time.Minute), roomInviteHandler.JoinRoom)
 
 		admin := api.Group("/admin", adminAuth, adminRole)
 		{
@@ -167,6 +170,17 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, redisClient *redis.Client) 
 	}
 
 	return router
+}
+
+func sameSite(value string) http.SameSite {
+	switch strings.ToLower(value) {
+	case "strict":
+		return http.SameSiteStrictMode
+	case "none":
+		return http.SameSiteNoneMode
+	default:
+		return http.SameSiteLaxMode
+	}
 }
 
 func health(cfg *config.Config) gin.HandlerFunc {

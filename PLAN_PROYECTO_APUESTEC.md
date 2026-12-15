@@ -8,6 +8,8 @@ El sistema no maneja dinero real, pagos, cuotas, apuestas monetarias ni integrac
 
 Este documento define el plan tecnico, arquitectonico y funcional del proyecto para evitar decisiones improvisadas, codigo espagueti y mezcla de responsabilidades.
 
+> Ampliacion de alcance autorizada en diciembre de 2026 (torneos genericos, retos del docente, modo demo y mas gamificacion): ver `docs/PLAN_MEJORAS.md`.
+
 ## 2. Alcance del MVP
 
 El MVP incluira:
@@ -57,7 +59,7 @@ Frontend:
 - React.
 - TypeScript.
 - TailwindCSS.
-- shadcn/ui.
+- HeroUI (reemplaza a shadcn/ui, autorizado en diciembre de 2026).
 - Recharts.
 
 Backend:
@@ -285,7 +287,7 @@ Reglas frontend:
 - Usar schemas para validacion cuando aplique.
 - Proteger rutas por autenticacion y rol.
 - Manejar loading, error y empty states.
-- Usar shadcn/ui solo cuando sea necesario.
+- Usar componentes de HeroUI; evitar controles nativos del navegador.
 - Usar Recharts solo para graficos y estadisticas.
 - Mantener UI moderna, clara y responsive.
 

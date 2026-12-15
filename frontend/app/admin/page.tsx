@@ -1,65 +1,39 @@
 "use client";
 
-import { AdminRoute } from "@/features/auth/components/AdminRoute";
-import { useAuth } from "@/features/auth/context/AuthContext";
-import { LoadingScreen } from "@/shared/components/LoadingScreen";
-import { AppLayout } from "@/shared/components/AppLayout";
 import Link from "next/link";
+import { Card } from "@heroui/react";
+import { ChevronRight, Flag, Volleyball } from "lucide-react";
+import { AdminRoute } from "@/features/auth/components/AdminRoute";
+import { AppLayout } from "@/shared/components/AppLayout";
+import { PageContainer, PageHeader } from "@/shared/components/Page";
+
+const SECTIONS = [
+  { href: "/admin/teams", title: "Equipos", text: "Crear y editar equipos.", icon: Flag },
+  { href: "/admin/matches", title: "Partidos", text: "Programar partidos, cambiar estados y registrar resultados.", icon: Volleyball },
+];
 
 export default function AdminPage() {
   return (
     <AdminRoute>
-      <AdminContent />
+      <AppLayout>
+        <PageContainer narrow>
+          <PageHeader title="Administración" description="Gestiona equipos y partidos" />
+          <div className="space-y-3">
+            {SECTIONS.map(({ href, title, text, icon: Icon }) => (
+              <Link key={href} href={href} className="block rounded-3xl focus-visible:outline-2 focus-visible:outline-accent">
+                <Card className="flex-row items-center gap-4 p-5 transition-colors hover:bg-surface-secondary">
+                  <Icon className="size-6 shrink-0 text-accent" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-semibold">{title}</h2>
+                    <p className="text-sm text-muted">{text}</p>
+                  </div>
+                  <ChevronRight className="size-5 text-muted" aria-hidden />
+                </Card>
+              </Link>
+            ))}
+          </div>
+        </PageContainer>
+      </AppLayout>
     </AdminRoute>
-  );
-}
-
-function AdminContent() {
-  const { user, isLoading } = useAuth();
-
-  if (isLoading || !user) {
-    return <LoadingScreen message="Cargando..." />;
-  }
-
-  const isSuperAdmin = user.roles.includes("SUPER_ADMIN");
-
-  return (
-    <AppLayout>
-      <div className="mx-auto max-w-6xl px-4 pt-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-foreground">Panel de Administración</h1>
-          <p className="mt-1 text-muted-foreground">Gestiona equipos y partidos</p>
-          {isSuperAdmin && (
-            <p className="mt-2 text-xs text-primary/70">Acceso completo de SUPER_ADMIN</p>
-          )}
-        </div>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          <Link href="/admin/teams">
-            <div className="group rounded-xl border border-border bg-surface p-6 transition-all hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10">
-                <span className="text-xl">🏟️</span>
-              </div>
-              <h2 className="mb-1 text-lg font-semibold text-foreground">Gestión de Equipos</h2>
-              <p className="text-sm text-muted-foreground">
-                Crear, editar y eliminar equipos del Mundial.
-              </p>
-            </div>
-          </Link>
-
-          <Link href="/admin/matches">
-            <div className="group rounded-xl border border-border bg-surface p-6 transition-all hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10">
-                <span className="text-xl">⚽</span>
-              </div>
-              <h2 className="mb-1 text-lg font-semibold text-foreground">Gestión de Partidos</h2>
-              <p className="text-sm text-muted-foreground">
-                Crear partidos, cambiar estados y registrar resultados.
-              </p>
-            </div>
-          </Link>
-        </div>
-      </div>
-    </AppLayout>
   );
 }

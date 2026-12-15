@@ -1,13 +1,12 @@
 package roommembers
 
 type MemberResponse struct {
-	ID        string `json:"id"`
-	RoomID    string `json:"roomId"`
-	UserID    string `json:"userId"`
-	FullName  string `json:"fullName"`
-	Email     string `json:"email"`
-	Role      string `json:"role"`
-	JoinedAt  string `json:"joinedAt"`
+	ID       string `json:"id"`
+	RoomID   string `json:"roomId"`
+	UserID   string `json:"userId"`
+	FullName string `json:"fullName"`
+	Role     string `json:"role"`
+	JoinedAt string `json:"joinedAt"`
 }
 
 type MemberListResponse struct {

@@ -1,6 +1,9 @@
 package teams
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 var (
 	ErrTeamNotFound = errors.New("team not found")
@@ -8,17 +11,17 @@ var (
 )
 
 type CreateTeamRequest struct {
-	Name    string  `json:"name" binding:"required,min=1,max=150"`
-	Code    string  `json:"code" binding:"required,min=2,max=10"`
+	Name    string  `json:"name" binding:"required,min=2,max=150"`
+	Code    string  `json:"code" binding:"required,min=2,max=10,alpha"`
 	Country string  `json:"country" binding:"required,min=2,max=100"`
-	FlagURL *string `json:"flagUrl,omitempty"`
+	FlagURL *string `json:"flagUrl,omitempty" binding:"omitempty,url,max=500"`
 }
 
 type UpdateTeamRequest struct {
-	Name    string  `json:"name" binding:"required,min=1,max=150"`
-	Code    string  `json:"code" binding:"required,min=2,max=10"`
+	Name    string  `json:"name" binding:"required,min=2,max=150"`
+	Code    string  `json:"code" binding:"required,min=2,max=10,alpha"`
 	Country string  `json:"country" binding:"required,min=2,max=100"`
-	FlagURL *string `json:"flagUrl,omitempty"`
+	FlagURL *string `json:"flagUrl,omitempty" binding:"omitempty,url,max=500"`
 }
 
 type TeamResponse struct {
@@ -38,9 +41,7 @@ func toTeamResponse(t *Team) TeamResponse {
 		Code:      t.Code,
 		Country:   t.Country,
 		FlagURL:   t.FlagURL,
-		CreatedAt: t.CreatedAt.Format(timeFormat),
-		UpdatedAt: t.UpdatedAt.Format(timeFormat),
+		CreatedAt: t.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt: t.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
-
-const timeFormat = "2006-01-02T15:04:05Z"

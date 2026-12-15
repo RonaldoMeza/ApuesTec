@@ -25,6 +25,10 @@ backend/
     users/                         CRUD de usuarios
     roles/                         Asignación de roles
     audit/                         Registro de eventos de auditoría
+    teams/ matches/ predictions/   Torneo y pronósticos
+    scoring/ leaderboard/ userstats/  Puntos, ranking y estadísticas
+    rooms/ roommembers/ roominvites/  Salas
+    ratelimit/ middleware/         Límite de peticiones y middlewares
     health/                        Health checks
 ```
 
@@ -41,6 +45,8 @@ backend/
 | POST   | /api/v1/auth/change-password  | Bearer   | Cambio de contraseña            |
 | GET    | /api/v1/health                | No       | Health check básico             |
 | GET    | /api/v1/health/dependencies   | No       | Health check con dependencias   |
+
+Además: `/teams`, `/matches`, `/predictions/me`, `/matches/:id/prediction`, `/leaderboard/global`, `/users/me/stats`, `/users/me/score-events`, `/rooms`, `/invites/:code` y las rutas `/admin/*`. La lista completa está en `internal/routes/router.go`.
 
 ## Formato de respuesta
 
@@ -80,6 +86,6 @@ Ver `backend/.env` y `backend/.env.example`. Variables principales:
 
 - `DATABASE_URL` — Conexión a PostgreSQL
 - `REDIS_URL` — Conexión a Redis
-- `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` — Secretos JWT
+- `JWT_ACCESS_SECRET` — Secreto para firmar los access tokens
 - `CORS_ALLOWED_ORIGINS` — Orígenes permitidos
 - `LOGIN_MAX_ATTEMPTS` / `LOGIN_LOCK_MINUTES` — Bloqueo por intentos

@@ -46,6 +46,14 @@ func computeNetworkPrefix(clientIP string) *string {
 	return &prefix
 }
 
+func cleanName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if len([]rune(name)) < 3 {
+		return "", &ServiceError{Status: http.StatusBadRequest, Code: "VALIDATION_ERROR", Message: "el nombre de la sala debe tener al menos 3 caracteres"}
+	}
+	return name, nil
+}
+
 func (s *service) enrichRoom(ctx context.Context, room *Room, userID string) (*RoomResponse, error) {
 	memberCount, err := s.repo.CountMembers(ctx, room.ID)
 	if err != nil {
@@ -64,7 +72,7 @@ func (s *service) enrichRoom(ctx context.Context, room *Room, userID string) (*R
 
 	closedAt := ""
 	if room.ClosedAt != nil {
-		closedAt = room.ClosedAt.Format(timeFormat)
+		closedAt = room.ClosedAt.UTC().Format(timeFormat)
 	}
 
 	hasPassword := room.PasswordHash != nil && *room.PasswordHash != ""
@@ -79,8 +87,8 @@ func (s *service) enrichRoom(ctx context.Context, room *Room, userID string) (*R
 		HasPassword: hasPassword,
 		MemberCount: memberCount,
 		MyRole:      myRole,
-		CreatedAt:   room.CreatedAt.Format(timeFormat),
-		UpdatedAt:   room.UpdatedAt.Format(timeFormat),
+		CreatedAt:   room.CreatedAt.UTC().Format(timeFormat),
+		UpdatedAt:   room.UpdatedAt.UTC().Format(timeFormat),
 		ClosedAt:    closedAt,
 	}, nil
 }
@@ -91,8 +99,16 @@ func (s *service) Create(ctx context.Context, userID, name string, description *
 		v = VisibilityPublic
 	}
 
+	name, err := cleanName(name)
+	if err != nil {
+		return nil, err
+	}
+	if v == VisibilityPublic && (password == nil || *password == "") {
+		return nil, &ServiceError{Status: http.StatusBadRequest, Code: "PASSWORD_REQUIRED", Message: "a public room must have a password"}
+	}
+
 	var passwordHash *string
-	if v == VisibilityPublic && password != nil && *password != "" {
+	if v == VisibilityPublic {
 		hash, err := bcrypt.GenerateFromPassword([]byte(*password), bcrypt.DefaultCost)
 		if err != nil {
 			return nil, fmt.Errorf("hash password: %w", err)
@@ -173,6 +189,11 @@ func (s *service) Update(ctx context.Context, roomID, userID, name string, descr
 		return nil, &ServiceError{Status: http.StatusBadRequest, Code: "ROOM_CLOSED", Message: "cannot update a closed room"}
 	}
 
+	name, err = cleanName(name)
+	if err != nil {
+		return nil, err
+	}
+
 	v := room.Visibility
 	if visibility != nil {
 		v = *visibility
@@ -213,9 +234,9 @@ func (s *service) Update(ctx context.Context, roomID, userID, name string, descr
 		}
 	}
 
-	updated, err := s.repo.FindByID(ctx, roomID)
+	updated, err := s.repo.Update(ctx, roomID, name, description, nil, nil)
 	if err != nil {
-		return nil, &ServiceError{Status: http.StatusNotFound, Code: "ROOM_NOT_FOUND", Message: "room not found"}
+		return nil, fmt.Errorf("update room: %w", err)
 	}
 
 	return s.enrichRoom(ctx, updated, userID)

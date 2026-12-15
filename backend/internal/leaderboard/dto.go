@@ -1,8 +1,8 @@
 package leaderboard
 
 type GlobalLeaderboardResponse struct {
-	Total int                 `json:"total"`
-	Limit int                 `json:"limit"`
+	Total   int                        `json:"total"`
+	Limit   int                        `json:"limit"`
 	Entries []LeaderboardEntryResponse `json:"entries"`
 }
 
@@ -10,7 +10,6 @@ type LeaderboardEntryResponse struct {
 	Rank             int    `json:"rank"`
 	UserID           string `json:"userId"`
 	FullName         string `json:"fullName"`
-	Email            string `json:"email"`
 	TotalPoints      int    `json:"totalPoints"`
 	PredictionsCount int    `json:"predictionsCount"`
 	ExactScores      int    `json:"exactScores"`
@@ -28,7 +27,6 @@ func toLeaderboardResponse(entries []LeaderboardEntry, total, limit int) GlobalL
 			Rank:             e.Rank,
 			UserID:           e.UserID,
 			FullName:         e.FullName,
-			Email:            e.Email,
 			TotalPoints:      e.TotalPoints,
 			PredictionsCount: e.PredictionsCount,
 			ExactScores:      e.ExactScores,

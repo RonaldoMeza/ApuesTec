@@ -1,17 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { Button, Dropdown, Label } from "@heroui/react";
+import { BarChart3, FileText, LayoutDashboard, LogOut, Shield, User } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { LayoutDashboard, User, LogOut, Shield, Trophy, FileText, BarChart3 } from "lucide-react";
+import { UserAvatar } from "@/shared/components/UserAvatar";
 
 export function UserNav() {
   const { user, logout } = useAuth();
@@ -19,68 +12,39 @@ export function UserNav() {
 
   if (!user) return null;
 
-  const initials = user.fullName
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+  const isAdmin = user.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN");
+  const items = [
+    { id: "/dashboard", label: "Panel", icon: LayoutDashboard },
+    { id: "/predictions", label: "Mis predicciones", icon: FileText },
+    { id: "/stats", label: "Mis estadísticas", icon: BarChart3 },
+    { id: "/profile", label: "Perfil", icon: User },
+    ...(isAdmin ? [{ id: "/admin", label: "Administración", icon: Shield }] : []),
+  ];
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button className="flex items-center gap-2 rounded-full outline-none transition-opacity hover:opacity-80">
-          <Avatar size="sm">
-            <AvatarFallback>{initials}</AvatarFallback>
-          </Avatar>
-          <span className="hidden text-sm text-foreground sm:inline">
-            {user.fullName}
-          </span>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel>
-          <div className="flex flex-col">
-            <span className="text-sm font-medium text-foreground">{user.fullName}</span>
-            <span className="text-xs text-muted-foreground">{user.email}</span>
-          </div>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.push("/dashboard")}>
-          <LayoutDashboard className="mr-2 h-4 w-4" />
-          Dashboard
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push("/matches")}>
-          <Trophy className="mr-2 h-4 w-4" />
-          Partidos
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push("/predictions")}>
-          <FileText className="mr-2 h-4 w-4" />
-          Mis predicciones
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push("/stats")}>
-          <BarChart3 className="mr-2 h-4 w-4" />
-          Mis estadísticas
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push("/profile")}>
-          <User className="mr-2 h-4 w-4" />
-          Perfil
-        </DropdownMenuItem>
-        {user.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN") && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => router.push("/admin")}>
-              <Shield className="mr-2 h-4 w-4" />
-              Admin
-            </DropdownMenuItem>
-          </>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={logout} variant="destructive">
-          <LogOut className="mr-2 h-4 w-4" />
-          Cerrar sesión
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Dropdown>
+      <Button variant="ghost" className="gap-2 px-1.5" aria-label="Menú de usuario">
+        <UserAvatar name={user.fullName} src={user.avatarUrl} />
+        <span className="hidden max-w-40 truncate text-sm lg:inline">{user.fullName}</span>
+      </Button>
+      <Dropdown.Popover placement="bottom end" className="min-w-56">
+        <div className="px-3 pt-3 pb-1">
+          <p className="truncate text-sm font-medium">{user.fullName}</p>
+          <p className="truncate text-xs text-muted">{user.email}</p>
+        </div>
+        <Dropdown.Menu onAction={(key) => (key === "logout" ? void logout() : router.push(String(key)))}>
+          {items.map(({ id, label, icon: Icon }) => (
+            <Dropdown.Item key={id} id={id} textValue={label}>
+              <Icon className="size-4 text-muted" />
+              <Label>{label}</Label>
+            </Dropdown.Item>
+          ))}
+          <Dropdown.Item id="logout" textValue="Cerrar sesión" variant="danger">
+            <LogOut className="size-4 text-danger" />
+            <Label>Cerrar sesión</Label>
+          </Dropdown.Item>
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown>
   );
 }

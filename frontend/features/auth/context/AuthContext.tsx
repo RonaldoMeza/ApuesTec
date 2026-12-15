@@ -1,29 +1,16 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-  startTransition,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@heroui/react";
 import { authService } from "@/features/auth/services/auth.service";
-import {
-  getAccessToken,
-  getRefreshToken,
-  setTokens,
-  clearTokens,
-} from "@/features/auth/utils/token-storage";
+import { refreshSession, setAccessToken, setSessionExpiredHandler } from "@/shared/services/api-client";
 import type {
-  UserInfo,
+  AuthResponse,
+  ChangePasswordRequest,
   LoginRequest,
   RegisterRequest,
-  ChangePasswordRequest,
+  UserInfo,
 } from "@/features/auth/types/auth.types";
 
 interface AuthContextType {
@@ -31,10 +18,10 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (data: LoginRequest) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   register: (data: RegisterRequest) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: (data: ChangePasswordRequest) => Promise<void>;
-  getMe: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -43,109 +30,74 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
-  const initialized = useRef(false);
 
   useEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
+    setSessionExpiredHandler(() => setUser(null));
+    // Versiones anteriores guardaban los tokens en localStorage: se eliminan.
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("refreshToken");
 
-    const token = getAccessToken();
-    if (!token) {
-      startTransition(() => setIsLoading(false));
-      return;
-    }
-
-    let cancelled = false;
-    authService.me()
-      .then((userInfo) => {
-        startTransition(() => {
-          if (!cancelled) setUser(userInfo);
-        });
-      })
-      .catch(() => {
-        if (!cancelled) clearTokens();
-      })
-      .finally(() => {
-        startTransition(() => {
-          if (!cancelled) setIsLoading(false);
-        });
-      });
-
-    return () => { cancelled = true; };
-  }, [router]);
-
-  const login = useCallback(async (data: LoginRequest) => {
-    const response = await authService.login(data);
-    setTokens(response.accessToken, response.refreshToken);
-    setUser(response.user);
-    toast.success("Inicio de sesión exitoso", {
-      description: `Bienvenido, ${response.user.fullName}`,
+    refreshSession().then((session) => {
+      setUser(session?.user ?? null);
+      setIsLoading(false);
     });
-    router.push("/dashboard");
-  }, [router]);
+    return () => setSessionExpiredHandler(null);
+  }, []);
 
-  const register = useCallback(async (data: RegisterRequest) => {
-    const response = await authService.register(data);
-    setTokens(response.accessToken, response.refreshToken);
-    setUser(response.user);
-    toast.success("Cuenta creada exitosamente", {
-      description: `Bienvenido, ${response.user.fullName}`,
-    });
-    router.push("/dashboard");
+  const startSession = useCallback(
+    (session: AuthResponse, title: string) => {
+      setAccessToken(session.accessToken);
+      setUser(session.user);
+      toast.success(title, { description: `Hola, ${session.user.fullName}` });
+      router.push("/dashboard");
+    },
+    [router],
+  );
+
+  const login = useCallback(
+    async (data: LoginRequest) => startSession(await authService.login(data), "Sesión iniciada"),
+    [startSession],
+  );
+
+  const loginWithGoogle = useCallback(
+    async (idToken: string) => startSession(await authService.google(idToken), "Sesión iniciada con Google"),
+    [startSession],
+  );
+
+  const register = useCallback(
+    async (data: RegisterRequest) => startSession(await authService.register(data), "Cuenta creada"),
+    [startSession],
+  );
+
+  const endSession = useCallback(() => {
+    setAccessToken(null);
+    setUser(null);
+    router.push("/login");
   }, [router]);
 
   const logout = useCallback(async () => {
-    const refreshToken = getRefreshToken();
-    if (refreshToken) {
-      try {
-        await authService.logout(refreshToken);
-      } catch {
-        // continue with local cleanup even if API call fails
-      }
+    try {
+      await authService.logout();
+    } catch {
+      // La sesion local se cierra aunque el servidor no responda.
     }
-    clearTokens();
-    setUser(null);
-    toast.info("Sesión cerrada", {
-      description: "Has cerrado sesión correctamente",
-    });
-    router.push("/login");
-  }, [router]);
+    endSession();
+    toast.info("Sesión cerrada");
+  }, [endSession]);
 
-  const changePassword = useCallback(async (data: ChangePasswordRequest) => {
-    await authService.changePassword(data);
-    const refreshToken = getRefreshToken();
-    if (refreshToken) {
-      try {
-        await authService.logout(refreshToken);
-      } catch {
-        // continue with local cleanup
-      }
-    }
-    clearTokens();
-    setUser(null);
-    toast.success("Contraseña cambiada", {
-      description: "Tu contraseña se actualizó correctamente. Inicia sesión de nuevo.",
-    });
-    router.push("/login");
-  }, [router]);
-
-  const getMe = useCallback(async () => {
-    const userInfo = await authService.me();
-    startTransition(() => setUser(userInfo));
-  }, []);
+  const changePassword = useCallback(
+    async (data: ChangePasswordRequest) => {
+      // El servidor revoca todas las sesiones al cambiar la contrasena.
+      await authService.changePassword(data);
+      endSession();
+      toast.success("Contraseña actualizada", { description: "Inicia sesión con tu nueva contraseña." });
+    },
+    [endSession],
+  );
 
   return (
     <AuthContext.Provider
-      value={{
-        user,
-        isLoading,
-        isAuthenticated: !!user,
-        login,
-        register,
-        logout,
-        changePassword,
-        getMe,
-      }}
+      value={{ user, isLoading, isAuthenticated: !!user, login, loginWithGoogle, register, logout, changePassword }}
     >
       {children}
     </AuthContext.Provider>

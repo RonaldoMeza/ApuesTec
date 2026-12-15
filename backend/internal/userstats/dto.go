@@ -1,14 +1,14 @@
 package userstats
 
 type UserStatsResponse struct {
-	TotalPoints                int    `json:"totalPoints"`
-	PredictionsCount           int    `json:"predictionsCount"`
-	ExactScoresCount           int    `json:"exactScoresCount"`
-	WinnerCorrectCount         int    `json:"winnerCorrectCount"`
-	GoalDifferenceCorrectCount int    `json:"goalDifferenceCorrectCount"`
-	CurrentStreak              int    `json:"currentStreak"`
-	BestStreak                 int    `json:"bestStreak"`
-	GlobalRank                 int    `json:"globalRank"`
+	TotalPoints                int `json:"totalPoints"`
+	PredictionsCount           int `json:"predictionsCount"`
+	ExactScoresCount           int `json:"exactScoresCount"`
+	WinnerCorrectCount         int `json:"winnerCorrectCount"`
+	GoalDifferenceCorrectCount int `json:"goalDifferenceCorrectCount"`
+	CurrentStreak              int `json:"currentStreak"`
+	BestStreak                 int `json:"bestStreak"`
+	GlobalRank                 int `json:"globalRank"`
 }
 
 type ScoreEventResponse struct {

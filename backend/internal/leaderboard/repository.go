@@ -30,7 +30,6 @@ func (r *repository) GetGlobalLeaderboard(ctx context.Context, limit, offset int
 		SELECT
 			u.id,
 			u.full_name,
-			u.email,
 			COALESCE(us.total_points, 0),
 			COALESCE(us.predictions_count, 0),
 			COALESCE(us.exact_scores_count, 0),
@@ -50,7 +49,7 @@ func (r *repository) GetGlobalLeaderboard(ctx context.Context, limit, offset int
 	var entries []LeaderboardEntry
 	for rows.Next() {
 		var e LeaderboardEntry
-		if err := rows.Scan(&e.UserID, &e.FullName, &e.Email, &e.TotalPoints, &e.PredictionsCount, &e.ExactScores, &e.WinnerCorrect, &e.Rank); err != nil {
+		if err := rows.Scan(&e.UserID, &e.FullName, &e.TotalPoints, &e.PredictionsCount, &e.ExactScores, &e.WinnerCorrect, &e.Rank); err != nil {
 			return nil, 0, fmt.Errorf("scan leaderboard row: %w", err)
 		}
 		entries = append(entries, e)

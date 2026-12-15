@@ -52,7 +52,7 @@ func (h *Handler) UpsertPrediction(c *gin.Context) {
 
 	var req CreatePredictionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 

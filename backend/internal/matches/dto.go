@@ -30,24 +30,25 @@ type UpdateStatusRequest struct {
 	Status string `json:"status" binding:"required,oneof=SCHEDULED LOCKED FINISHED CANCELLED"`
 }
 
+// Punteros para distinguir "0 goles" de "campo ausente".
 type UpdateResultRequest struct {
-	HomeScore int `json:"homeScore" binding:"required,gte=0"`
-	AwayScore int `json:"awayScore" binding:"required,gte=0"`
+	HomeScore *int `json:"homeScore" binding:"required,gte=0,lte=30"`
+	AwayScore *int `json:"awayScore" binding:"required,gte=0,lte=30"`
 }
 
 type MatchResponse struct {
-	ID        string       `json:"id"`
-	HomeTeam  *TeamInfo    `json:"homeTeam,omitempty"`
-	AwayTeam  *TeamInfo    `json:"awayTeam,omitempty"`
-	HomeTeamID string      `json:"homeTeamId"`
-	AwayTeamID string      `json:"awayTeamId"`
-	StartsAt  string       `json:"startsAt"`
-	Status    string       `json:"status"`
-	HomeScore *int         `json:"homeScore,omitempty"`
-	AwayScore *int         `json:"awayScore,omitempty"`
-	LockedAt  *string      `json:"lockedAt,omitempty"`
-	CreatedAt string       `json:"createdAt"`
-	UpdatedAt string       `json:"updatedAt"`
+	ID         string    `json:"id"`
+	HomeTeam   *TeamInfo `json:"homeTeam,omitempty"`
+	AwayTeam   *TeamInfo `json:"awayTeam,omitempty"`
+	HomeTeamID string    `json:"homeTeamId"`
+	AwayTeamID string    `json:"awayTeamId"`
+	StartsAt   string    `json:"startsAt"`
+	Status     string    `json:"status"`
+	HomeScore  *int      `json:"homeScore,omitempty"`
+	AwayScore  *int      `json:"awayScore,omitempty"`
+	LockedAt   *string   `json:"lockedAt,omitempty"`
+	CreatedAt  string    `json:"createdAt"`
+	UpdatedAt  string    `json:"updatedAt"`
 }
 
 type TeamInfo struct {
@@ -62,8 +63,10 @@ func toTimePtr(t *time.Time) *string {
 	if t == nil {
 		return nil
 	}
-	s := t.Format(timeFormat)
+	s := formatTime(*t)
 	return &s
 }
 
-const timeFormat = "2006-01-02T15:04:05Z"
+func formatTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339)
+}

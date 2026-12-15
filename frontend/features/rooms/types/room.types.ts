@@ -56,7 +56,6 @@ export interface RoomMember {
   roomId: string
   userId: string
   fullName: string
-  email: string
   role: 'OWNER' | 'MODERATOR' | 'MEMBER'
   joinedAt: string
 }
@@ -91,12 +90,8 @@ export interface RoomInvite {
   id: string
   roomId: string
   code: string
-  qrPayload: string
-  createdBy: string
+  joinUrl: string
   expiresAt: string
-  usedAt?: string
-  revokedAt?: string
-  createdAt: string
 }
 
 export interface CreateInviteRequest {

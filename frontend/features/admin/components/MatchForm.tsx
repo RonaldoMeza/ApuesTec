@@ -1,128 +1,56 @@
 "use client";
 
-import { useState, useEffect, type FormEvent } from "react";
-import { toast } from "sonner";
-import { teamService } from "@/features/teams/services/team.service";
+import { useState, type FormEvent } from "react";
+import { Button, toast } from "@heroui/react";
+import { DateTimeInput } from "@/shared/components/DateTimeInput";
 import { matchService } from "@/features/matches/services/match.service";
-import type { TeamResponse } from "@/features/teams/types/team.types";
-import type { MatchResponse } from "@/features/matches/types/match.types";
+import { teamService } from "@/features/teams/services/team.service";
+import { FormError } from "@/shared/components/FormError";
+import { SelectInput } from "@/shared/components/SelectInput";
+import { useAsync } from "@/shared/hooks/useAsync";
+import { errorMessage } from "@/shared/lib/errors";
 
-interface MatchFormProps {
-  onSuccess?: (match: MatchResponse) => void;
-}
-
-export function MatchForm({ onSuccess }: MatchFormProps) {
-  const [teams, setTeams] = useState<TeamResponse[]>([]);
+export function MatchForm({ onSuccess }: { onSuccess: () => void }) {
+  const teams = useAsync(teamService.list);
   const [homeTeamId, setHomeTeamId] = useState("");
   const [awayTeamId, setAwayTeamId] = useState("");
-  const [startsAt, setStartsAt] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [loadingTeams, setLoadingTeams] = useState(true);
+  const [startsAt, setStartsAt] = useState<Date | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    teamService
-      .list()
-      .then(setTeams)
-      .catch(() => setError("Error al cargar equipos"))
-      .finally(() => setLoadingTeams(false));
-  }, []);
+  const options = (teams.data ?? []).map((team) => ({ id: team.id, label: `${team.name} (${team.code})` }));
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setLoading(true);
+    if (!homeTeamId || !awayTeamId) return setError("Elige los dos equipos.");
+    if (homeTeamId === awayTeamId) return setError("El equipo local y visitante deben ser distintos.");
+    if (!startsAt) return setError("Indica la fecha y la hora del partido.");
+
     setError("");
-
-    if (homeTeamId === awayTeamId) {
-      setError("El equipo local y visitante deben ser diferentes");
-      setLoading(false);
-      return;
-    }
-
+    setSaving(true);
     try {
-      const startsAtISO = new Date(startsAt).toISOString();
-      const result = await matchService.create({
-        homeTeamId,
-        awayTeamId,
-        startsAt: startsAtISO,
-      });
-      toast.success("Partido creado exitosamente");
+      await matchService.create({ homeTeamId, awayTeamId, startsAt: startsAt.toISOString() });
+      toast.success("Partido creado");
       setHomeTeamId("");
       setAwayTeamId("");
-      setStartsAt("");
-      onSuccess?.(result);
-    } catch (err: unknown) {
-      const apiErr = err as { message?: string };
-      setError(apiErr?.message || "Error al crear el partido");
+      setStartsAt(null);
+      onSuccess();
+    } catch (err) {
+      setError(errorMessage(err, "No pudimos crear el partido."));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
-  }
-
-  if (loadingTeams) {
-    return <p className="text-sm text-muted-foreground">Cargando equipos...</p>;
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-          {error}
-        </div>
-      )}
-
-      <div>
-        <label className="mb-1 block text-sm font-medium text-foreground">Equipo local</label>
-        <select
-          value={homeTeamId}
-          onChange={(e) => setHomeTeamId(e.target.value)}
-          required
-          className="w-full rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="">Seleccionar equipo local</option>
-          {teams.map((team) => (
-            <option key={team.id} value={team.id}>
-              {team.name} ({team.code})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label className="mb-1 block text-sm font-medium text-foreground">Equipo visitante</label>
-        <select
-          value={awayTeamId}
-          onChange={(e) => setAwayTeamId(e.target.value)}
-          required
-          className="w-full rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="">Seleccionar equipo visitante</option>
-          {teams.map((team) => (
-            <option key={team.id} value={team.id}>
-              {team.name} ({team.code})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label className="mb-1 block text-sm font-medium text-foreground">Fecha y hora del partido</label>
-        <input
-          type="datetime-local"
-          value={startsAt}
-          onChange={(e) => setStartsAt(e.target.value)}
-          required
-          className="w-full rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-        />
-      </div>
-
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-lg bg-gradient-to-r from-primary to-amber-500 px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:opacity-90 disabled:opacity-50"
-      >
-        {loading ? "Creando partido..." : "Crear partido"}
-      </button>
+    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <SelectInput label="Equipo local" placeholder="Seleccionar" value={homeTeamId} onChange={setHomeTeamId} options={options} />
+      <SelectInput label="Equipo visitante" placeholder="Seleccionar" value={awayTeamId} onChange={setAwayTeamId} options={options} />
+      <DateTimeInput label="Fecha y hora" value={startsAt} onChange={setStartsAt} />
+      <FormError message={error || teams.error} />
+      <Button type="submit" fullWidth isPending={saving}>
+        Crear partido
+      </Button>
     </form>
   );
 }

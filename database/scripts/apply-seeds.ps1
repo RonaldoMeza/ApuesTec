@@ -1,16 +1,14 @@
-Write-Host "ApuesTec - Aplicacion manual de seeds"
-Write-Host "Requisito: docker compose debe estar levantado y la migracion principal aplicada."
+Write-Host "ApuesTec - Aplicacion manual de seeds (datos de desarrollo)"
+Write-Host "Requisito: docker compose levantado y el backend iniciado (aplica las migraciones)."
 
-Write-Host "Ejecutando seed de roles globales..."
-Get-Content -Raw .\database\seeds\001_seed_roles.sql | docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
-if ($LASTEXITCODE -ne 0) { Write-Error "Seed de roles fallo."; exit $LASTEXITCODE }
-
-Write-Host "Ejecutando seed de equipos y partidos de prueba..."
-Get-Content -Raw .\database\seeds\002_seed_sample_teams_matches.sql | docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
-if ($LASTEXITCODE -ne 0) { Write-Error "Seed de equipos y partidos fallo."; exit $LASTEXITCODE }
-
-Write-Host "Ejecutando seed de usuarios de prueba..."
-Get-Content -Raw .\database\seeds\003_seed_test_users.sql | docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
-if ($LASTEXITCODE -ne 0) { Write-Error "Seed de usuarios de prueba fallo."; exit $LASTEXITCODE }
+# Cada archivo se copia al contenedor y se ejecuta alli. Enviarlo por tuberia desde
+# PowerShell 5.1 cambia la codificacion y rompe las tildes y la letra enie.
+foreach ($seed in Get-ChildItem .\database\seeds\*.sql | Sort-Object Name) {
+    Write-Host "Ejecutando $($seed.Name)..."
+    docker compose cp $seed.FullName postgres:/tmp/seed.sql
+    if ($LASTEXITCODE -ne 0) { Write-Error "No se pudo copiar $($seed.Name)."; exit $LASTEXITCODE }
+    docker compose exec -T postgres sh -c 'PGCLIENTENCODING=UTF8 psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /tmp/seed.sql'
+    if ($LASTEXITCODE -ne 0) { Write-Error "Fallo $($seed.Name)."; exit $LASTEXITCODE }
+}
 
 Write-Host "Seeds aplicados correctamente."

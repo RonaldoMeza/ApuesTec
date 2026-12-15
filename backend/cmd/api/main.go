@@ -16,6 +16,7 @@ import (
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/database"
 	appredis "github.com/RonaldoMeza/ApuesTec/backend/internal/redis"
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/routes"
+	"github.com/RonaldoMeza/ApuesTec/backend/internal/scoring"
 )
 
 func main() {
@@ -38,13 +39,12 @@ func main() {
 	defer db.Close()
 
 	if err := database.RunMigrations(ctx, db, "migrations"); err != nil {
-		log.Printf("warning: migration error: %v", err)
+		log.Fatalf("migration error: %v", err)
 	}
 
-	if err := database.RebuildUserScores(ctx, db); err != nil {
-		log.Printf("warning: rebuild user scores error: %v", err)
-	} else {
-		log.Println("user scores rebuilt on startup")
+	// Recalcula desde cero al arrancar: PostgreSQL es la fuente de verdad.
+	if err := scoring.NewService(scoring.NewRepository(db)).RecalculateAll(ctx); err != nil {
+		log.Printf("warning: recalculate scores error: %v", err)
 	}
 
 	redisClient, err := appredis.Connect(ctx, cfg.RedisURL)

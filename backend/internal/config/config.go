@@ -14,20 +14,16 @@ type Config struct {
 	AppEnv             string
 	AppPort            string
 	APIPrefix          string
-	AppPublicURL       string
 	FrontendURL        string
 	CORSAllowedOrigins []string
+	TrustedProxies     []string
 	DatabaseURL        string
 	RedisURL           string
 	JWTAccessSecret    string
-	JWTRefreshSecret   string
 	JWTAccessTTL       time.Duration
 	JWTRefreshTTL      time.Duration
-	PasswordHashAlgo   string
 	BcryptCost         int
 	GoogleClientID     string
-	GoogleClientSecret string
-	GoogleRedirectURL  string
 	CookieSecure       bool
 	CookieSameSite     string
 	LogLevel           string
@@ -35,19 +31,20 @@ type Config struct {
 	LoginLockMinutes   int
 }
 
+// Redes privadas donde vive Nginx; solo de ellas se acepta X-Forwarded-For.
+const defaultTrustedProxies = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
 func Load() (*Config, error) {
 	var missing []string
 	required := map[string]*string{
-		"APP_NAME":           nil,
-		"APP_ENV":            nil,
-		"APP_PORT":           nil,
-		"API_PREFIX":         nil,
-		"APP_PUBLIC_URL":     nil,
-		"FRONTEND_URL":       nil,
-		"DATABASE_URL":       nil,
-		"REDIS_URL":          nil,
-		"JWT_ACCESS_SECRET":  nil,
-		"JWT_REFRESH_SECRET": nil,
+		"APP_NAME":          nil,
+		"APP_ENV":           nil,
+		"APP_PORT":          nil,
+		"API_PREFIX":        nil,
+		"FRONTEND_URL":      nil,
+		"DATABASE_URL":      nil,
+		"REDIS_URL":         nil,
+		"JWT_ACCESS_SECRET": nil,
 	}
 
 	values := make(map[string]string, len(required))
@@ -99,25 +96,30 @@ func Load() (*Config, error) {
 		return nil, errors.New("CORS_ALLOWED_ORIGINS must contain at least one origin")
 	}
 
+	if strings.TrimSpace(os.Getenv("APP_ENV")) == "production" {
+		if len(values["JWT_ACCESS_SECRET"]) < 32 || strings.Contains(values["JWT_ACCESS_SECRET"], "change_me") {
+			return nil, errors.New("JWT_ACCESS_SECRET must be a random value of at least 32 characters in production")
+		}
+		if !cookieSecure {
+			return nil, errors.New("COOKIE_SECURE must be true in production")
+		}
+	}
+
 	return &Config{
 		AppName:            values["APP_NAME"],
 		AppEnv:             values["APP_ENV"],
 		AppPort:            values["APP_PORT"],
 		APIPrefix:          values["API_PREFIX"],
-		AppPublicURL:       values["APP_PUBLIC_URL"],
 		FrontendURL:        values["FRONTEND_URL"],
 		CORSAllowedOrigins: origins,
+		TrustedProxies:     splitCSV(getEnv("TRUSTED_PROXIES", defaultTrustedProxies)),
 		DatabaseURL:        values["DATABASE_URL"],
 		RedisURL:           values["REDIS_URL"],
 		JWTAccessSecret:    values["JWT_ACCESS_SECRET"],
-		JWTRefreshSecret:   values["JWT_REFRESH_SECRET"],
 		JWTAccessTTL:       accessTTL,
 		JWTRefreshTTL:      refreshTTL,
-		PasswordHashAlgo:   getEnv("PASSWORD_HASH_ALGO", "bcrypt"),
 		BcryptCost:         bcryptCost,
 		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
-		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
-		GoogleRedirectURL:  os.Getenv("GOOGLE_REDIRECT_URL"),
 		CookieSecure:       cookieSecure,
 		CookieSameSite:     getEnv("COOKIE_SAME_SITE", "Lax"),
 		LogLevel:           getEnv("LOG_LEVEL", "info"),

@@ -1,147 +1,87 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
+import { Button, Card, toast } from "@heroui/react";
+import { Copy, Link2, QrCode, Timer } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { roomService } from "@/features/rooms/services/room.service";
 import type { RoomInvite } from "@/features/rooms/types/room.types";
+import { SelectInput } from "@/shared/components/SelectInput";
+import { useCountdown } from "@/shared/hooks/useCountdown";
+import { errorMessage } from "@/shared/lib/errors";
 
-interface RoomInviteBoxProps {
-  roomId: string;
-  myRole: string;
-}
+const DURATIONS = [1, 3, 5, 10, 15, 20].map((minutes) => ({
+  id: String(minutes),
+  label: minutes === 1 ? "1 minuto" : `${minutes} minutos`,
+}));
 
-const DURATION_OPTIONS = [1, 3, 5, 10, 15, 20];
-
-export function RoomInviteBox({ roomId, myRole }: RoomInviteBoxProps) {
-  const [duration, setDuration] = useState(5);
+export function RoomInviteBox({ roomId }: { roomId: string }) {
+  const [duration, setDuration] = useState("5");
   const [invite, setInvite] = useState<RoomInvite | null>(null);
   const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState("");
-
-  const canInvite = myRole === "OWNER" || myRole === "MODERATOR";
 
   async function handleGenerate() {
-    setError("");
     setLoading(true);
-    setCopied(false);
     try {
-      const result = await roomService.createInvite(roomId, duration);
-      setInvite(result);
-      toast.success("Invitación generada correctamente");
-    } catch (err: unknown) {
-      const apiErr = err as { message?: string };
-      const msg = apiErr?.message || "Error al generar la invitación";
-      setError(msg);
-      toast.error(msg);
+      setInvite(await roomService.createInvite(roomId, Number(duration)));
+      toast.success("Invitación lista", { description: "La anterior dejó de funcionar." });
+    } catch (err) {
+      toast.danger(errorMessage(err, "No pudimos generar la invitación."));
     } finally {
       setLoading(false);
     }
   }
 
-  async function copyText(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // fallback
-    }
-  }
+  return (
+    <Card className="gap-4 p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="flex-1">
+          <SelectInput label="Duración de la invitación" value={duration} onChange={setDuration} options={DURATIONS} />
+        </div>
+        <Button onPress={handleGenerate} isPending={loading}>
+          <QrCode className="size-4" />
+          {invite ? "Generar otra" : "Generar invitación"}
+        </Button>
+      </div>
+      {invite && <InviteDetails key={invite.id} invite={invite} />}
+    </Card>
+  );
+}
 
-  if (!canInvite) {
-    return null;
+async function copy(text: string, what: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(`${what} copiado`);
+  } catch {
+    toast.danger("No pudimos copiar. Mantén presionado el texto para copiarlo.");
   }
+}
 
-  const inviteLink = invite
-    ? `${window.location.origin}/rooms/join?code=${invite.code}`
-    : "";
+function InviteDetails({ invite }: { invite: RoomInvite }) {
+  const remaining = useCountdown(invite.expiresAt);
+
+  if (!remaining) return <p className="text-center text-sm text-warning">La invitación expiró. Genera una nueva.</p>;
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-5">
-      <h4 className="mb-3 text-sm font-semibold text-foreground">Invitaciones</h4>
-
-      <div className="mb-3 flex items-end gap-3">
-        <div className="flex-1">
-          <label htmlFor="invite-duration" className="block text-xs font-medium text-muted-foreground mb-1">
-            Duración
-          </label>
-          <select
-            id="invite-duration"
-            value={duration}
-            onChange={(e) => setDuration(Number(e.target.value))}
-            className="block w-full rounded-lg border border-border bg-surface-muted px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-            disabled={loading}
-          >
-            {DURATION_OPTIONS.map((min) => (
-              <option key={min} value={min}>
-                {min} minuto{min !== 1 ? "s" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button
-          type="button"
-          onClick={handleGenerate}
-          disabled={loading}
-          className="cursor-pointer rounded-xl bg-gradient-to-r from-primary to-amber-500 px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 transition-all hover:scale-[1.02] hover:shadow-xl hover:shadow-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {loading ? "Generando..." : "Generar invitación"}
-        </button>
+    <div className="flex flex-col items-center gap-4 border-t border-border pt-4">
+      <div className="rounded-2xl bg-white p-3">
+        <QRCodeSVG value={invite.joinUrl} size={176} title="Código QR de la invitación" />
       </div>
-
-      {error && (
-        <div className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400" role="alert">
-          {error}
-        </div>
-      )}
-
-      {invite && (
-        <div className="space-y-3">
-          <div>
-            <p className="mb-1 text-xs text-muted-foreground">Código de invitación</p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 rounded-lg border border-primary/30 bg-surface-muted px-3 py-2 font-mono text-sm font-bold text-primary">
-                {invite.code}
-              </code>
-              <button
-                type="button"
-                onClick={() => copyText(invite.code)}
-                className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary"
-              >
-                {copied ? "Copiado" : "Copiar"}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <p className="mb-1 text-xs text-muted-foreground">Enlace de invitación</p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 truncate rounded-lg border border-border bg-surface-muted px-3 py-2 font-mono text-xs text-muted-foreground">
-                {inviteLink}
-              </code>
-              <button
-                type="button"
-                onClick={() => copyText(inviteLink)}
-                className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary"
-              >
-                {copied ? "Copiado" : "Copiar"}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <p className="mb-1 text-xs text-muted-foreground">QR Payload</p>
-            <code className="block truncate rounded-lg border border-border bg-surface-muted px-3 py-2 font-mono text-xs text-muted-foreground">
-              {invite.qrPayload}
-            </code>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
-            Expira: {new Date(invite.expiresAt).toLocaleString("es-PE")}
-          </p>
-        </div>
-      )}
+      <p className="font-mono text-3xl font-bold tracking-[0.3em] select-all">{invite.code}</p>
+      <p className="inline-flex items-center gap-1.5 text-sm text-muted">
+        <Timer className="size-4" aria-hidden />
+        Expira en {remaining}
+      </p>
+      <div className="grid w-full grid-cols-2 gap-2">
+        <Button variant="secondary" onPress={() => void copy(invite.code, "Código")}>
+          <Copy className="size-4" />
+          Código
+        </Button>
+        <Button variant="secondary" onPress={() => void copy(invite.joinUrl, "Enlace")}>
+          <Link2 className="size-4" />
+          Enlace
+        </Button>
+      </div>
     </div>
   );
 }

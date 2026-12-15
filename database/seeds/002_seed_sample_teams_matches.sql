@@ -34,5 +34,5 @@ WHERE NOT EXISTS (
     SELECT 1 FROM matches existing
     WHERE existing.home_team_id = home.id
       AND existing.away_team_id = away.id
-      AND existing.starts_at = fixture.starts_at
+      AND existing.status IN ('SCHEDULED', 'LOCKED')
 );

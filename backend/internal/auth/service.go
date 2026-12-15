@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
@@ -36,6 +38,7 @@ type service struct {
 	authRepo  Repository
 	roleRepo  roles.Repository
 	auditRepo audit.Repository
+	google    GoogleVerifier
 	cfg       *config.Config
 }
 
@@ -51,6 +54,7 @@ func NewService(
 		authRepo:  authRepo,
 		roleRepo:  roleRepo,
 		auditRepo: auditRepo,
+		google:    NewGoogleVerifier(cfg.GoogleClientID),
 		cfg:       cfg,
 	}
 }
@@ -63,8 +67,13 @@ func strPtr(s string) *string {
 }
 
 func (s *service) Register(ctx context.Context, req RegisterRequest, userAgent, ipAddress string) (*AuthResponse, error) {
-	if len(req.Password) < 8 {
-		return nil, &ServiceError{Status: http.StatusBadRequest, Code: "WEAK_PASSWORD", Message: ErrWeakPassword.Error()}
+	if err := validatePassword(req.Password); err != nil {
+		return nil, err
+	}
+	req.Email = normalizeEmail(req.Email)
+	req.FullName = strings.TrimSpace(req.FullName)
+	if len([]rune(req.FullName)) < 2 {
+		return nil, &ServiceError{Status: http.StatusBadRequest, Code: "VALIDATION_ERROR", Message: "el nombre debe tener al menos 2 caracteres"}
 	}
 
 	existing, err := s.userRepo.FindByEmail(ctx, req.Email)
@@ -98,7 +107,7 @@ func (s *service) Register(ctx context.Context, req RegisterRequest, userAgent, 
 }
 
 func (s *service) Login(ctx context.Context, req LoginRequest, userAgent, ipAddress string) (*AuthResponse, error) {
-	user, err := s.userRepo.FindByEmail(ctx, req.Email)
+	user, err := s.userRepo.FindByEmail(ctx, normalizeEmail(req.Email))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, &ServiceError{Status: http.StatusUnauthorized, Code: "INVALID_CREDENTIALS", Message: ErrInvalidCredentials.Error()}
@@ -172,13 +181,17 @@ func (s *service) Refresh(ctx context.Context, refreshTokenStr, userAgent, ipAdd
 		return nil, &ServiceError{Status: http.StatusUnauthorized, Code: "TOKEN_EXPIRED", Message: ErrInvalidToken.Error()}
 	}
 
+	// La revocacion es atomica: si dos peticiones usan el mismo token, solo una rota.
 	if err := s.authRepo.RevokeRefreshToken(ctx, storedToken.ID); err != nil {
-		return nil, fmt.Errorf("revoke old refresh token: %w", err)
+		return nil, &ServiceError{Status: http.StatusUnauthorized, Code: "TOKEN_REVOKED", Message: ErrInvalidToken.Error()}
 	}
 
 	user, err := s.userRepo.FindByID(ctx, storedToken.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("find user: %w", err)
+	}
+	if user.Status != "ACTIVE" {
+		return nil, &ServiceError{Status: http.StatusForbidden, Code: "USER_DISABLED", Message: "account is disabled"}
 	}
 
 	_ = s.auditRepo.Log(ctx, &user.ID, audit.ActionTokenRefreshed, "user", user.ID, strPtr(ipAddress), strPtr(userAgent))
@@ -224,60 +237,69 @@ func (s *service) Me(ctx context.Context, userID string) (*UserInfo, error) {
 }
 
 func (s *service) GoogleAuth(ctx context.Context, req GoogleAuthRequest, userAgent, ipAddress string) (*AuthResponse, error) {
-	googleClaims, err := verifyGoogleIDToken(ctx, req.IDToken, s.cfg.GoogleClientID)
+	identity, err := s.google.Verify(ctx, req.IDToken)
 	if err != nil {
+		log.Printf("google auth rejected: %v", err)
 		_ = s.auditRepo.Log(ctx, nil, audit.ActionGoogleAuthFailed, "auth", "", strPtr(ipAddress), strPtr(userAgent))
 		return nil, &ServiceError{Status: http.StatusUnauthorized, Code: "INVALID_ID_TOKEN", Message: "invalid Google ID token"}
 	}
 
-	sub, _ := googleClaims["sub"].(string)
-	email, _ := googleClaims["email"].(string)
-	name, _ := googleClaims["name"].(string)
-
-	existingAccount, err := s.authRepo.FindAuthAccount(ctx, "google", sub)
-	if err == nil && existingAccount != nil {
-		user, err := s.userRepo.FindByID(ctx, existingAccount.UserID)
-		if err != nil {
-			return nil, fmt.Errorf("find user for google account: %w", err)
-		}
-		_ = s.auditRepo.Log(ctx, &user.ID, audit.ActionGoogleAuthSuccess, "user", user.ID, strPtr(ipAddress), strPtr(userAgent))
-		return s.generateAuthResponse(ctx, user.ID, user.FullName, user.Email, user.AvatarURL, userAgent, ipAddress)
-	}
-
-	if email == "" {
-		return nil, &ServiceError{Status: http.StatusBadRequest, Code: "EMAIL_REQUIRED", Message: "Google account must have an email"}
-	}
-
-	fullName := name
-	if fullName == "" {
-		fullName = email
-	}
-
-	user, err := s.userRepo.Create(ctx, fullName, email, "")
+	user, err := s.findOrCreateGoogleUser(ctx, identity)
 	if err != nil {
-		if strings.Contains(err.Error(), "duplicate key") {
-			user, err = s.userRepo.FindByEmail(ctx, email)
-			if err != nil {
-				return nil, fmt.Errorf("find existing user: %w", err)
-			}
-		} else {
+		return nil, err
+	}
+	if user.Status != "ACTIVE" {
+		return nil, &ServiceError{Status: http.StatusForbidden, Code: "USER_DISABLED", Message: "account is disabled"}
+	}
+
+	_ = s.auditRepo.Log(ctx, &user.ID, audit.ActionGoogleAuthSuccess, "user", user.ID, strPtr(ipAddress), strPtr(userAgent))
+	return s.generateAuthResponse(ctx, user.ID, user.FullName, user.Email, user.AvatarURL, userAgent, ipAddress)
+}
+
+func (s *service) findOrCreateGoogleUser(ctx context.Context, identity *GoogleIdentity) (*users.User, error) {
+	account, err := s.authRepo.FindAuthAccount(ctx, "google", identity.Subject)
+	if err == nil {
+		return s.userRepo.FindByID(ctx, account.UserID)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("find google account: %w", err)
+	}
+
+	user, err := s.userRepo.FindByEmail(ctx, identity.Email)
+	switch {
+	case err == nil:
+		// El registro local no verifica el correo: quien demuestra ser su dueno es
+		// Google, asi que se invalidan la contrasena y las sesiones previas.
+		if err := s.userRepo.ClearPassword(ctx, user.ID); err != nil {
+			return nil, fmt.Errorf("clear password: %w", err)
+		}
+		if err := s.authRepo.RevokeAllUserRefreshTokens(ctx, user.ID); err != nil {
+			return nil, fmt.Errorf("revoke sessions: %w", err)
+		}
+	case errors.Is(err, pgx.ErrNoRows):
+		name := identity.Name
+		if name == "" {
+			name = identity.Email
+		}
+		user, err = s.userRepo.Create(ctx, name, identity.Email, "")
+		if err != nil {
 			return nil, fmt.Errorf("create user from google: %w", err)
 		}
-	}
-
-	if err := s.authRepo.CreateAuthAccount(ctx, user.ID, "google", sub, email); err != nil {
-		return nil, fmt.Errorf("create google auth account: %w", err)
+	default:
+		return nil, fmt.Errorf("find user by email: %w", err)
 	}
 
 	userRole, err := s.roleRepo.GetByName(ctx, "USER")
 	if err != nil {
 		return nil, fmt.Errorf("get user role: %w", err)
 	}
-	_ = s.roleRepo.AssignRole(ctx, user.ID, userRole.ID)
-
-	_ = s.auditRepo.Log(ctx, &user.ID, audit.ActionGoogleAuthSuccess, "user", user.ID, strPtr(ipAddress), strPtr(userAgent))
-
-	return s.generateAuthResponse(ctx, user.ID, user.FullName, user.Email, user.AvatarURL, userAgent, ipAddress)
+	if err := s.roleRepo.AssignRole(ctx, user.ID, userRole.ID); err != nil {
+		return nil, fmt.Errorf("assign role: %w", err)
+	}
+	if err := s.authRepo.CreateAuthAccount(ctx, user.ID, "google", identity.Subject, identity.Email); err != nil {
+		return nil, fmt.Errorf("create google auth account: %w", err)
+	}
+	return user, nil
 }
 
 func (s *service) ChangePassword(ctx context.Context, userID, currentPassword, newPassword string) error {
@@ -294,8 +316,8 @@ func (s *service) ChangePassword(ctx context.Context, userID, currentPassword, n
 		return &ServiceError{Status: http.StatusUnauthorized, Code: "WRONG_PASSWORD", Message: "current password is incorrect"}
 	}
 
-	if len(newPassword) < 8 {
-		return &ServiceError{Status: http.StatusBadRequest, Code: "WEAK_PASSWORD", Message: ErrWeakPassword.Error()}
+	if err := validatePassword(newPassword); err != nil {
+		return err
 	}
 
 	newHash, err := bcrypt.GenerateFromPassword([]byte(newPassword), s.cfg.BcryptCost)
@@ -401,36 +423,16 @@ func (e *ServiceError) Error() string {
 	return e.Message
 }
 
-func verifyGoogleIDToken(ctx context.Context, idToken, clientID string) (map[string]interface{}, error) {
-	if clientID == "" {
-		return nil, fmt.Errorf("google client ID not configured")
-	}
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
 
-	token, _, err := new(jwt.Parser).ParseUnverified(idToken, jwt.MapClaims{})
-	if err != nil {
-		return nil, fmt.Errorf("parse unverified google token: %w", err)
+// validatePassword aplica la politica: 8 a 72 bytes (limite de bcrypt), con letras y numeros.
+func validatePassword(password string) error {
+	hasLetter := strings.IndexFunc(password, unicode.IsLetter) >= 0
+	hasDigit := strings.IndexFunc(password, unicode.IsDigit) >= 0
+	if len(password) < 8 || len(password) > 72 || !hasLetter || !hasDigit {
+		return &ServiceError{Status: http.StatusBadRequest, Code: "WEAK_PASSWORD", Message: ErrWeakPassword.Error()}
 	}
-
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
-		return nil, fmt.Errorf("invalid google token claims")
-	}
-
-	if aud, ok := claims["aud"].(string); !ok || aud != clientID {
-		return nil, fmt.Errorf("token audience mismatch")
-	}
-
-	if iss, ok := claims["iss"].(string); ok {
-		if iss != "accounts.google.com" && iss != "https://accounts.google.com" {
-			return nil, fmt.Errorf("invalid issuer: %s", iss)
-		}
-	}
-
-	if exp, ok := claims["exp"].(float64); ok {
-		if time.Now().Unix() > int64(exp) {
-			return nil, fmt.Errorf("token expired")
-		}
-	}
-
-	return claims, nil
+	return nil
 }

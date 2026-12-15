@@ -1,61 +1,30 @@
-"use client";
-
 import Link from "next/link";
+import { Card } from "@heroui/react";
 import { MatchStatusBadge } from "@/features/matches/components/MatchStatusBadge";
+import { TeamCrest } from "@/features/matches/components/TeamCrest";
 import type { MatchResponse } from "@/features/matches/types/match.types";
+import { formatDate, formatTime } from "@/shared/lib/format";
 
 export function MatchCard({ match }: { match: MatchResponse }) {
-  const matchDate = new Date(match.startsAt);
-  const formattedDate = matchDate.toLocaleDateString("es-PE", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-  const formattedTime = matchDate.toLocaleTimeString("es-PE", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  const isFinished = match.status === "FINISHED" || match.status === "CANCELLED";
+  const hasScore = match.status === "FINISHED" && match.homeScore != null && match.awayScore != null;
 
   return (
-    <Link href={`/matches/${match.id}`}>
-      <div className="group rounded-xl border border-border bg-surface p-5 transition-all hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">{formattedDate}</span>
+    <Link href={`/matches/${match.id}`} className="block rounded-3xl focus-visible:outline-2 focus-visible:outline-accent">
+      <Card className="h-full gap-4 p-4 transition-colors hover:bg-surface-secondary">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-muted">
+            {formatDate(match.startsAt)} · {formatTime(match.startsAt)}
+          </span>
           <MatchStatusBadge status={match.status} />
         </div>
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex flex-1 flex-col items-center text-center">
-            <span className="text-sm font-semibold text-foreground">
-              {match.homeTeam?.name || "Local"}
-            </span>
-            <span className="mt-1 text-xs text-muted-foreground">{match.homeTeam?.country || ""}</span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {isFinished && match.homeScore != null && match.awayScore != null ? (
-              <>
-                <span className="text-2xl font-bold text-primary">{match.homeScore}</span>
-                <span className="text-sm text-muted-foreground">-</span>
-                <span className="text-2xl font-bold text-primary">{match.awayScore}</span>
-              </>
-            ) : (
-              <span className="text-xs text-muted-foreground">vs</span>
-            )}
-          </div>
-
-          <div className="flex flex-1 flex-col items-center text-center">
-            <span className="text-sm font-semibold text-foreground">
-              {match.awayTeam?.name || "Visitante"}
-            </span>
-            <span className="mt-1 text-xs text-muted-foreground">{match.awayTeam?.country || ""}</span>
-          </div>
+        <div className="flex items-center gap-2">
+          <TeamCrest team={match.homeTeam} fallback="Local" />
+          <span className={`shrink-0 px-2 text-center ${hasScore ? "text-2xl font-bold text-accent" : "text-sm text-muted"}`}>
+            {hasScore ? `${match.homeScore} - ${match.awayScore}` : "vs"}
+          </span>
+          <TeamCrest team={match.awayTeam} fallback="Visitante" />
         </div>
-        <div className="mt-3 text-center">
-          <span className="text-xs text-muted-foreground">{formattedTime}</span>
-        </div>
-      </div>
+      </Card>
     </Link>
   );
 }
