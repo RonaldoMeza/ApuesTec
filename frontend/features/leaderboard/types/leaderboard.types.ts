@@ -2,7 +2,6 @@ export interface LeaderboardEntry {
   rank: number;
   userId: string;
   fullName: string;
-  email: string;
   totalPoints: number;
   predictionsCount: number;
   exactScores: number;

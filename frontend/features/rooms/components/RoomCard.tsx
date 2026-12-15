@@ -1,64 +1,37 @@
-"use client";
-
 import Link from "next/link";
+import { Card, Chip } from "@heroui/react";
+import { ChevronRight, Globe, Lock, Users } from "lucide-react";
 import { RoomRoleBadge } from "@/features/rooms/components/RoomRoleBadge";
 import type { Room } from "@/features/rooms/types/room.types";
+import { plural } from "@/shared/lib/format";
 
-interface RoomCardProps {
-  room: Room;
-}
-
-const statusConfig: Record<string, { label: string; className: string }> = {
-  ACTIVE: {
-    label: "Activa",
-    className: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-  },
-  CLOSED: {
-    label: "Cerrada",
-    className: "bg-red-500/10 text-red-400 border-red-500/30",
-  },
-};
-
-export function RoomCard({ room }: RoomCardProps) {
-  const status = statusConfig[room.status] || {
-    label: room.status,
-    className: "bg-gray-500/10 text-gray-400 border-gray-500/30",
-  };
+export function RoomCard({ room }: { room: Room }) {
+  const Visibility = room.visibility === "PUBLIC" ? Globe : Lock;
 
   return (
-    <Link href={`/rooms/${room.id}`}>
-      <div className="group rounded-xl border border-border bg-surface p-5 transition-all hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span
-              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${status.className}`}
-            >
-              {status.label}
-            </span>
-            {room.visibility === "PUBLIC" && (
-              <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-400">
-                Pública
-              </span>
+    <Link href={`/rooms/${room.id}`} className="block rounded-3xl focus-visible:outline-2 focus-visible:outline-accent">
+      <Card className="h-full gap-2 p-4 transition-colors hover:bg-surface-secondary">
+        <div className="flex items-center justify-between gap-2">
+          <Visibility className="size-4 text-muted" aria-label={room.visibility === "PUBLIC" ? "Pública" : "Privada"} />
+          <div className="flex gap-1.5">
+            {room.status === "CLOSED" && (
+              <Chip size="sm" variant="soft" color="danger">
+                Cerrada
+              </Chip>
             )}
+            <RoomRoleBadge role={room.myRole} />
           </div>
-          <RoomRoleBadge role={room.myRole} />
         </div>
-
-        <h3 className="mb-1 text-lg font-semibold text-foreground group-hover:text-primary transition-colors">
-          {room.name}
-        </h3>
-
-        <p className="mb-4 text-sm text-muted-foreground line-clamp-2">
-          {room.description || "Sin descripción"}
-        </p>
-
-        <div className="flex items-center justify-between border-t border-border/50 pt-3 text-xs text-muted-foreground">
-          <span>{room.memberCount} miembro{room.memberCount !== 1 ? "s" : ""}</span>
-          <span className="text-primary">
-            Ver sala &rarr;
+        <h3 className="truncate font-semibold">{room.name}</h3>
+        <p className="line-clamp-2 text-sm text-muted">{room.description || "Sin descripción"}</p>
+        <div className="mt-auto flex items-center justify-between pt-2 text-xs text-muted">
+          <span className="inline-flex items-center gap-1">
+            <Users className="size-3.5" aria-hidden />
+            {plural(room.memberCount, "miembro")}
           </span>
+          <ChevronRight className="size-4" aria-hidden />
         </div>
-      </div>
+      </Card>
     </Link>
   );
 }

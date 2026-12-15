@@ -39,7 +39,7 @@ func (h *Handler) GetByID(c *gin.Context) {
 func (h *Handler) Create(c *gin.Context) {
 	var req CreateTeamRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 
@@ -55,7 +55,7 @@ func (h *Handler) Update(c *gin.Context) {
 	id := c.Param("id")
 	var req UpdateTeamRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 

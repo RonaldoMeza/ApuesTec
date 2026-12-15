@@ -106,7 +106,7 @@ func (r *repository) GetPredictionStats(ctx context.Context, userID string) (*Pr
 func (r *repository) ListScoreEvents(ctx context.Context, userID string) ([]ScoreEventRow, error) {
 	query := `
 		SELECT id, match_id, event_type, points, description,
-		       TO_CHAR(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at
+		       TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at
 		FROM score_events WHERE user_id = $1 ORDER BY created_at DESC
 	`
 	rows, err := r.db.Query(ctx, query, userID)

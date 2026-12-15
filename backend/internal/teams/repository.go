@@ -23,7 +23,9 @@ func NewRepository(db *pgxpool.Pool) Repository {
 	return &repository{db: db}
 }
 
-func scanTeam(row interface{ Scan(dest ...interface{}) error }) (*Team, error) {
+func scanTeam(row interface {
+	Scan(dest ...interface{}) error
+}) (*Team, error) {
 	t := &Team{}
 	err := row.Scan(&t.ID, &t.Name, &t.Code, &t.Country, &t.FlagURL, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {

@@ -13,7 +13,7 @@ type Service interface {
 }
 
 type service struct {
-	repo          Repository
+	repo            Repository
 	leaderboardRepo leaderboard.Repository
 }
 

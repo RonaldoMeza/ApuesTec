@@ -7,11 +7,11 @@ import (
 )
 
 var (
-	ErrNotMember        = fmt.Errorf("user is not a member of this room")
-	ErrOwnerCannotLeave = fmt.Errorf("owner cannot leave the room")
-	ErrCannotChangeOwner = fmt.Errorf("cannot change owner role")
+	ErrNotMember               = fmt.Errorf("user is not a member of this room")
+	ErrOwnerCannotLeave        = fmt.Errorf("owner cannot leave the room")
+	ErrCannotChangeOwner       = fmt.Errorf("cannot change owner role")
 	ErrInsufficientPermissions = fmt.Errorf("insufficient permissions")
-	ErrTargetNotMember  = fmt.Errorf("target user is not a member")
+	ErrTargetNotMember         = fmt.Errorf("target user is not a member")
 )
 
 type Service interface {

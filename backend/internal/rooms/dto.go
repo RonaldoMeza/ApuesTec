@@ -1,16 +1,18 @@
 package rooms
 
+import "time"
+
 type CreateRoomRequest struct {
-	Name        string  `json:"name" binding:"required,min=1,max=120"`
-	Description *string `json:"description,omitempty"`
-	Visibility  *string `json:"visibility,omitempty"`
+	Name        string  `json:"name" binding:"required,min=3,max=60"`
+	Description *string `json:"description,omitempty" binding:"omitempty,max=300"`
+	Visibility  *string `json:"visibility,omitempty" binding:"omitempty,oneof=PUBLIC PRIVATE"`
 	Password    *string `json:"password,omitempty" binding:"omitempty,min=4,max=50"`
 }
 
 type UpdateRoomRequest struct {
-	Name        string  `json:"name" binding:"required,min=1,max=120"`
-	Description *string `json:"description,omitempty"`
-	Visibility  *string `json:"visibility,omitempty"`
+	Name        string  `json:"name" binding:"required,min=3,max=60"`
+	Description *string `json:"description,omitempty" binding:"omitempty,max=300"`
+	Visibility  *string `json:"visibility,omitempty" binding:"omitempty,oneof=PUBLIC PRIVATE"`
 	Password    *string `json:"password,omitempty" binding:"omitempty,min=4,max=50"`
 }
 
@@ -54,13 +56,13 @@ type JoinPublicRoomRequest struct {
 }
 
 type RoomLeaderboardEntry struct {
-	Rank               int    `json:"rank"`
-	UserID             string `json:"userId"`
-	FullName           string `json:"fullName"`
-	TotalPoints        int    `json:"totalPoints"`
-	PredictionsCount   int    `json:"predictionsCount"`
-	ExactScoresCount   int    `json:"exactScoresCount"`
-	RoomRole           string `json:"roomRole"`
+	Rank             int    `json:"rank"`
+	UserID           string `json:"userId"`
+	FullName         string `json:"fullName"`
+	TotalPoints      int    `json:"totalPoints"`
+	PredictionsCount int    `json:"predictionsCount"`
+	ExactScoresCount int    `json:"exactScoresCount"`
+	RoomRole         string `json:"roomRole"`
 }
 
 type RoomLeaderboardResponse struct {
@@ -70,4 +72,4 @@ type RoomLeaderboardResponse struct {
 	RoomName string                 `json:"roomName"`
 }
 
-const timeFormat = "2006-01-02T15:04:05Z"
+const timeFormat = time.RFC3339

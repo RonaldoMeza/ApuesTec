@@ -1,84 +1,43 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { AppLayout } from "@/shared/components/AppLayout";
-import { LeaderboardTable } from "@/features/leaderboard/components/LeaderboardTable";
-import { leaderboardService } from "@/features/leaderboard/services/leaderboard.service";
+import { useState } from "react";
+import { Button } from "@heroui/react";
+import { Trophy } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import type { LeaderboardEntry } from "@/features/leaderboard/types/leaderboard.types";
+import { RankingList } from "@/features/leaderboard/components/RankingList";
+import { leaderboardService } from "@/features/leaderboard/services/leaderboard.service";
+import { AppLayout } from "@/shared/components/AppLayout";
+import { PageContainer, PageHeader } from "@/shared/components/Page";
+import { EmptyState, ErrorState, ListSkeleton } from "@/shared/components/States";
+import { useAsync } from "@/shared/hooks/useAsync";
 
 export default function LeaderboardPage() {
-  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [limit, setLimit] = useState(50);
   const { user } = useAuth();
-
-  useEffect(() => {
-    let cancelled = false;
-
-    leaderboardService
-      .getGlobalLeaderboard(limit)
-      .then((data) => {
-        if (!cancelled) {
-          setEntries(data.entries);
-          setTotal(data.total);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setError("Error al cargar el ranking");
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [limit]);
+  const [limit, setLimit] = useState(50);
+  const ranking = useAsync(() => leaderboardService.getGlobalLeaderboard(limit), String(limit), "No pudimos cargar el ranking.");
+  const data = ranking.data;
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-5xl px-4 pt-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-foreground">Ranking Global</h1>
-          <p className="mt-1 text-muted-foreground">
-            Los mejores predictors de ApuesTec
-          </p>
-          {total > 0 && (
-            <p className="mt-1 text-sm text-muted-foreground">
-              {total} participantes
-            </p>
-          )}
-        </div>
-
-        {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          </div>
-        ) : error ? (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-8 text-center">
-            <p className="text-red-400">{error}</p>
-          </div>
+      <PageContainer narrow>
+        <PageHeader title="Ranking global" description={data?.total ? `${data.total} participantes` : "Los mejores pronosticadores"} />
+        {ranking.loading ? (
+          <ListSkeleton count={8} />
+        ) : !data ? (
+          <ErrorState message={ranking.error} onRetry={ranking.reload} />
+        ) : data.entries.length === 0 ? (
+          <EmptyState icon={Trophy} title="Todavía no hay ranking" description="Aparecerá cuando finalicen los primeros partidos." />
         ) : (
           <>
-            <LeaderboardTable entries={entries} currentUserId={user?.id} />
-
-            {total > limit && (
-              <div className="mt-6 text-center">
-                <button
-                  onClick={() => setLimit(limit + 50)}
-                  className="rounded-lg border border-primary px-6 py-2 text-sm font-medium text-primary transition-all hover:bg-primary hover:text-black"
-                >
-                  Cargar más ({total - limit} restantes)
-                </button>
-              </div>
+            <RankingList rows={data.entries} currentUserId={user?.id} />
+            {data.total > limit && (
+              <Button variant="secondary" fullWidth className="mt-4" onPress={() => setLimit((v) => v + 50)}>
+                Cargar más ({data.total - limit})
+              </Button>
             )}
           </>
         )}
-      </div>
+      </PageContainer>
     </AppLayout>
   );
 }

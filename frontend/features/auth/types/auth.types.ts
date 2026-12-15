@@ -8,7 +8,6 @@ export interface UserInfo {
 
 export interface AuthResponse {
   accessToken: string;
-  refreshToken: string;
   user: UserInfo;
 }
 
@@ -26,10 +25,4 @@ export interface RegisterRequest {
 export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
-}
-
-export interface ApiError {
-  status: number;
-  code: string;
-  message: string;
 }

@@ -57,7 +57,7 @@ func (h *Handler) GetByID(c *gin.Context) {
 func (h *Handler) Create(c *gin.Context) {
 	var req CreateMatchRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 
@@ -73,7 +73,7 @@ func (h *Handler) Update(c *gin.Context) {
 	id := c.Param("id")
 	var req UpdateMatchRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 
@@ -89,7 +89,7 @@ func (h *Handler) UpdateStatus(c *gin.Context) {
 	id := c.Param("id")
 	var req UpdateStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 
@@ -105,7 +105,7 @@ func (h *Handler) UpdateResult(c *gin.Context) {
 	id := c.Param("id")
 	var req UpdateResultRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 

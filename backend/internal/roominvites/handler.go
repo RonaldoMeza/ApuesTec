@@ -32,7 +32,7 @@ func (h *Handler) CreateInvite(c *gin.Context) {
 
 	var req CreateInviteRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 
@@ -43,7 +43,7 @@ func (h *Handler) CreateInvite(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "INTERNAL_ERROR", "an unexpected error occurred")
 		return
 	}
 
@@ -64,7 +64,7 @@ func (h *Handler) PreviewInvite(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "INTERNAL_ERROR", "an unexpected error occurred")
 		return
 	}
 
@@ -91,7 +91,7 @@ func (h *Handler) JoinRoom(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "INTERNAL_ERROR", "an unexpected error occurred")
 		return
 	}
 

@@ -66,9 +66,7 @@ func (s *service) ListMyPredictions(ctx context.Context, userID string) ([]Predi
 }
 
 func (s *service) UpsertPrediction(ctx context.Context, userID, matchID string, req CreatePredictionRequest, ipAddress, userAgent *string) (*PredictionResponse, error) {
-	if req.HomeScorePredicted < 0 || req.AwayScorePredicted < 0 {
-		return nil, &ServiceError{Status: http.StatusBadRequest, Code: "NEGATIVE_SCORE", Message: ErrNegativeScore.Error()}
-	}
+	home, away := *req.HomeScorePredicted, *req.AwayScorePredicted
 
 	match, err := s.matchRepo.FindByID(ctx, matchID)
 	if err != nil {
@@ -85,7 +83,7 @@ func (s *service) UpsertPrediction(ctx context.Context, userID, matchID string, 
 			return nil, &ServiceError{Status: http.StatusForbidden, Code: "PREDICTION_LOCKED", Message: ErrPredictionLocked.Error()}
 		}
 
-		updated, err := s.repo.Update(ctx, existingPrediction.ID, req.HomeScorePredicted, req.AwayScorePredicted)
+		updated, err := s.repo.Update(ctx, existingPrediction.ID, home, away)
 		if err != nil {
 			return nil, fmt.Errorf("update prediction: %w", err)
 		}
@@ -97,7 +95,7 @@ func (s *service) UpsertPrediction(ctx context.Context, userID, matchID string, 
 		return &resp, nil
 	}
 
-	created, err := s.repo.Create(ctx, userID, matchID, req.HomeScorePredicted, req.AwayScorePredicted)
+	created, err := s.repo.Create(ctx, userID, matchID, home, away)
 	if err != nil {
 		return nil, fmt.Errorf("create prediction: %w", err)
 	}

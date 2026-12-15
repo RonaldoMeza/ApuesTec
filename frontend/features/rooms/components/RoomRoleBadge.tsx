@@ -1,31 +1,18 @@
-"use client";
+import { Chip } from "@heroui/react";
+import { Crown, ShieldCheck, User } from "lucide-react";
 
-const roleConfig: Record<string, { label: string; className: string }> = {
-  OWNER: {
-    label: "Dueño",
-    className: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-  },
-  MODERATOR: {
-    label: "Moderador",
-    className: "bg-yellow-500/10 text-yellow-400 border-yellow-500/30",
-  },
-  MEMBER: {
-    label: "Miembro",
-    className: "bg-gray-500/10 text-gray-400 border-gray-500/30",
-  },
-};
+const ROLES = {
+  OWNER: { label: "Dueño", color: "warning", icon: Crown },
+  MODERATOR: { label: "Moderador", color: "accent", icon: ShieldCheck },
+  MEMBER: { label: "Miembro", color: "default", icon: User },
+} as const;
 
 export function RoomRoleBadge({ role }: { role: string }) {
-  const config = roleConfig[role] || {
-    label: role,
-    className: "bg-gray-500/10 text-gray-400 border-gray-500/30",
-  };
-
+  const { label, color, icon: Icon } = ROLES[role as keyof typeof ROLES] ?? ROLES.MEMBER;
   return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${config.className}`}
-    >
-      {config.label}
-    </span>
+    <Chip size="sm" variant="soft" color={color} className="shrink-0 gap-1">
+      <Icon className="size-3" aria-hidden />
+      {label}
+    </Chip>
   );
 }

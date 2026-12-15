@@ -10,7 +10,7 @@ Frontend:
 - React.
 - TypeScript.
 - TailwindCSS.
-- shadcn/ui.
+- HeroUI.
 - Recharts.
 
 Backend:
@@ -34,6 +34,7 @@ ApuesTec/
   frontend/
   database/
   nginx/
+  docs/
   tests/
     k6/
   docker-compose.yml
@@ -42,16 +43,15 @@ ApuesTec/
   PLAN_PROYECTO_APUESTEC.md
 ```
 
-## Fases implementadas
+## Funcionalidades
 
-| Fase | Descripción                          |
-|------|--------------------------------------|
-| 1    | Estructura base del monorepo         |
-| 2    | Infraestructura ejecutable (Docker)  |
-| 3    | Base de datos (PostgreSQL, migraciones, seeds) |
-| 4    | Backend base (Go/Gin, health, middlewares, Nginx) |
-| 5    | Autenticación backend (registro, login, JWT, refresh, roles, bloqueo, Google OAuth, auditoría) |
-| 6    | Frontend auth base (login, register, dashboard, perfil, landing pública, modo oscuro, protección de rutas, toast, avatar menú) |
+- Cuentas locales y con Google, con sesiones seguras y roles.
+- Equipos, partidos y resultados (administración).
+- Predicciones, puntuación automática, rachas, ranking global y estadísticas.
+- Salas públicas y privadas, invitaciones con código y QR, roles por sala.
+- Interfaz adaptada a móvil.
+
+Documentación: [arquitectura](docs/ARQUITECTURA.md) · [configuración y variables](docs/CONFIGURACION.md) · [plan de mejoras](docs/PLAN_MEJORAS.md).
 
 ## Reglas principales
 
@@ -80,13 +80,11 @@ Copy-Item database/.env.example database/.env
 Copy-Item backend/.env.example backend/.env
 Copy-Item frontend/.env.example frontend/.env.local
 
-# Migraciones y seeds
-docker compose up -d postgres
-.\database\scripts\apply-migrations.ps1
-.\database\scripts\apply-seeds.ps1
-
-# Levantar todo
+# Levantar todo (la API aplica las migraciones al iniciar)
 docker compose up --build -d
+
+# Datos de desarrollo
+.\database\scripts\apply-seeds.ps1
 
 # Abrir http://localhost:8081
 ```
@@ -137,7 +135,7 @@ npm run dev
 
 ## Persistencia y cache
 
-PostgreSQL es la fuente oficial de verdad de ApuesTec. Redis se usa como cache y optimizacion para futuras funciones como rankings, rate limiting e invitaciones temporales; los datos criticos deben poder reconstruirse desde PostgreSQL.
+PostgreSQL es la fuente oficial de verdad de ApuesTec. Redis se usa como cache y optimizacion para futuras funciones como rankings e invitaciones temporales (hoy se usa para rate limiting); los datos criticos deben poder reconstruirse desde PostgreSQL.
 
 ## Health checks del backend
 
@@ -155,45 +153,16 @@ Endpoints disponibles:
 - `GET http://localhost:8081/api/v1/health`: estado basico del servicio.
 - `GET http://localhost:8081/api/v1/health/dependencies`: valida conexion interna a PostgreSQL y Redis.
 
-El backend no ejecuta migraciones ni crea tablas. Las migraciones y seeds siguen siendo manuales desde `database/scripts/`.
+## Base de datos
 
-## Inicializacion de base de datos local
-
-Ejecuta estos comandos desde la raiz del proyecto. Los contenedores deben estar levantados y los scripts requieren ejecucion manual; Docker Compose no aplica migraciones ni seeds automaticamente.
+Las migraciones viven en `backend/migrations/` y la API las aplica al iniciar. Los datos de desarrollo viven en `database/seeds/`.
 
 ```powershell
-docker compose up --build -d
-.\database\scripts\apply-migrations.ps1
 .\database\scripts\apply-seeds.ps1
 .\database\scripts\check-tables.ps1
 ```
 
-No se deben commitear archivos `.env` reales. Nginx sigue siendo el punto de entrada publico en `http://localhost:8081`.
-
-## Migraciones y seeds de base de datos
-
-La estructura inicial de PostgreSQL vive en `database/`:
-
-- `database/migrations/001_init_schema.up.sql`: crea el esquema inicial.
-- `database/migrations/001_init_schema.down.sql`: revierte el esquema inicial.
-- `database/seeds/001_seed_roles.sql`: inserta roles globales minimos.
-- `database/seeds/002_seed_sample_teams_matches.sql`: inserta equipos y partidos de prueba local.
-
-Ejecutar migracion y seeds en PowerShell:
-
-```powershell
-docker compose up -d postgres
-.\database\scripts\apply-migrations.ps1
-.\database\scripts\apply-seeds.ps1
-```
-
-Validar tablas:
-
-```powershell
-.\database\scripts\check-tables.ps1
-```
-
-Resetear la base local de desarrollo, eliminando y recreando tablas y datos locales:
+Para borrar todos los datos locales y empezar de cero:
 
 ```powershell
 .\database\scripts\reset-database.ps1
@@ -211,13 +180,7 @@ Para inspeccionar PostgreSQL desde pgAdmin instalado en la maquina host, crea un
 
 El puerto `5433` existe solo para administracion local en desarrollo. La aplicacion dentro de Docker no lo usa: el backend debe seguir conectandose a PostgreSQL mediante `DATABASE_URL` con `postgres:5432`. Redis no se expone al host y Nginx sigue siendo el unico punto de entrada publico por `http://localhost:8081`.
 
-Revertir migracion:
-
-```powershell
-Get-Content -Raw database/migrations/001_init_schema.down.sql | docker compose exec -T postgres psql -U apuestec_user -d apuestec
-```
-
-Mas detalles operativos estan en `database/README.md` y `docs/fases/FASE_03_BASE_DATOS.md`.
+Mas detalles en `database/README.md`.
 
 ## Variables de entorno
 
@@ -227,23 +190,9 @@ Cada capa tiene su archivo de entorno basado en `.env.example`:
 - `backend/.env` — Configuracion de API, JWT, OAuth, conexiones a PostgreSQL/Redis
 - `frontend/.env.local` — Variables publicas de Next.js
 
-Variables clave por capa:
+El detalle de cada variable y la configuracion de Google estan en [docs/CONFIGURACION.md](docs/CONFIGURACION.md).
 
-| Capa     | Variable                          | Descripcion                            |
-|----------|-----------------------------------|----------------------------------------|
-| Database | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Credenciales de base de datos |
-| Backend  | `DATABASE_URL`                    | Conexion a PostgreSQL                  |
-| Backend  | `REDIS_URL`                       | Conexion a Redis                       |
-| Backend  | `JWT_ACCESS_SECRET`               | Secreto para firmar access tokens      |
-| Backend  | `JWT_REFRESH_SECRET`              | Secreto para firmar refresh tokens     |
-| Backend  | `CORS_ALLOWED_ORIGINS`            | Origenes permitidos para CORS          |
-| Backend  | `LOGIN_MAX_ATTEMPTS`              | Intentos fallidos antes de bloqueo     |
-| Backend  | `LOGIN_LOCK_MINUTES`              | Duracion del bloqueo                   |
-| Frontend | `NEXT_PUBLIC_API_URL`             | URL base de la API                     |
-| Frontend | `NEXT_PUBLIC_GOOGLE_CLIENT_ID`    | Client ID de Google OAuth              |
-
-No se deben commitear archivos `.env` reales ni secretos. Las plantillas `.env.example`
-son la referencia documentada para crear credenciales locales.
+No se deben commitear archivos `.env` reales ni secretos.
 
 ## k6
 

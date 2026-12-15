@@ -1,9 +1,9 @@
 package roommembers
 
 const (
-	RoomRoleOwner      = "OWNER"
-	RoomRoleModerator  = "MODERATOR"
-	RoomRoleMember     = "MEMBER"
+	RoomRoleOwner     = "OWNER"
+	RoomRoleModerator = "MODERATOR"
+	RoomRoleMember    = "MEMBER"
 )
 
 type ServiceError struct {

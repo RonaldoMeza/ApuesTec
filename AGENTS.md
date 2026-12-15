@@ -14,7 +14,7 @@ Frontend:
 - React.
 - TypeScript.
 - TailwindCSS.
-- shadcn/ui.
+- HeroUI.
 - Recharts.
 
 Backend:

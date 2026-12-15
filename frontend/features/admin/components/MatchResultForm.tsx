@@ -1,95 +1,43 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { Button, toast } from "@heroui/react";
 import { matchService } from "@/features/matches/services/match.service";
 import type { MatchResponse } from "@/features/matches/types/match.types";
+import { FormError } from "@/shared/components/FormError";
+import { ScoreStepper } from "@/shared/components/ScoreStepper";
+import { errorMessage } from "@/shared/lib/errors";
 
-interface MatchResultFormProps {
-  match: MatchResponse;
-  onSuccess?: (match: MatchResponse) => void;
-}
-
-export function MatchResultForm({ match, onSuccess }: MatchResultFormProps) {
-  const [homeScore, setHomeScore] = useState(match.homeScore?.toString() || "0");
-  const [awayScore, setAwayScore] = useState(match.awayScore?.toString() || "0");
-  const [loading, setLoading] = useState(false);
+export function MatchResultForm({ match, onSuccess }: { match: MatchResponse; onSuccess: () => void }) {
+  const [home, setHome] = useState(match.homeScore ?? 0);
+  const [away, setAway] = useState(match.awayScore ?? 0);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setLoading(true);
+    setSaving(true);
     setError("");
-
     try {
-      const result = await matchService.updateResult(match.id, {
-        homeScore: parseInt(homeScore, 10),
-        awayScore: parseInt(awayScore, 10),
-      });
-      toast.success("Resultado registrado exitosamente");
-      onSuccess?.(result);
-    } catch (err: unknown) {
-      const apiErr = err as { message?: string };
-      setError(apiErr?.message || "Error al registrar resultado");
-    } finally {
-      setLoading(false);
+      await matchService.updateResult(match.id, { homeScore: home, awayScore: away });
+      toast.success("Resultado registrado", { description: "Los puntos ya se calcularon." });
+      onSuccess();
+    } catch (err) {
+      setError(errorMessage(err, "No pudimos registrar el resultado."));
+      setSaving(false);
     }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-          {error}
-        </div>
-      )}
-
-      <p className="text-sm text-muted-foreground">
-        Registrar resultado para:{" "}
-        <span className="font-semibold text-foreground">
-          {match.homeTeam?.name || "Local"} vs {match.awayTeam?.name || "Visitante"}
-        </span>
-      </p>
-
-      <div className="flex items-center gap-4">
-        <div className="flex-1">
-          <label className="mb-1 block text-sm font-medium text-foreground">
-            {match.homeTeam?.name || "Local"}
-          </label>
-          <input
-            type="number"
-            min="0"
-            value={homeScore}
-            onChange={(e) => setHomeScore(e.target.value)}
-            required
-            className="w-full rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-          />
-        </div>
-
-        <span className="mt-6 text-lg font-bold text-muted-foreground">-</span>
-
-        <div className="flex-1">
-          <label className="mb-1 block text-sm font-medium text-foreground">
-            {match.awayTeam?.name || "Visitante"}
-          </label>
-          <input
-            type="number"
-            min="0"
-            value={awayScore}
-            onChange={(e) => setAwayScore(e.target.value)}
-            required
-            className="w-full rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-          />
-        </div>
+      <div className="flex items-end gap-3">
+        <ScoreStepper label={match.homeTeam?.name ?? "Local"} value={home} onChange={setHome} />
+        <ScoreStepper label={match.awayTeam?.name ?? "Visitante"} value={away} onChange={setAway} />
       </div>
-
-      <button
-        type="submit"
-        disabled={loading}
-        className="w-full rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-all hover:opacity-90 disabled:opacity-50"
-      >
-        {loading ? "Registrando..." : "Registrar resultado"}
-      </button>
+      <FormError message={error} />
+      <Button type="submit" fullWidth isPending={saving}>
+        Registrar resultado
+      </Button>
     </form>
   );
 }

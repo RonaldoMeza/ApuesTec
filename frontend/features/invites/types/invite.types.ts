@@ -1,5 +1,4 @@
 export interface InvitePreview {
-  code: string
   roomName: string
   roomDescription: string
   expiresAt: string

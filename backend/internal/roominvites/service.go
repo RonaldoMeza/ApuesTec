@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/RonaldoMeza/ApuesTec/backend/internal/rooms"
@@ -25,16 +26,18 @@ type Service interface {
 }
 
 type service struct {
-	repo       Repository
-	roomRepo   RoomRepository
-	memberRepo MemberRepository
+	repo        Repository
+	roomRepo    RoomRepository
+	memberRepo  MemberRepository
+	frontendURL string
 }
 
-func NewService(repo Repository, roomRepo RoomRepository, memberRepo MemberRepository) Service {
+func NewService(repo Repository, roomRepo RoomRepository, memberRepo MemberRepository, frontendURL string) Service {
 	return &service{
-		repo:       repo,
-		roomRepo:   roomRepo,
-		memberRepo: memberRepo,
+		repo:        repo,
+		roomRepo:    roomRepo,
+		memberRepo:  memberRepo,
+		frontendURL: strings.TrimRight(frontendURL, "/"),
 	}
 }
 
@@ -90,158 +93,87 @@ func (s *service) CreateInvite(ctx context.Context, roomID, userID string, durat
 		}
 	}
 
-	if err := s.repo.RevokeActiveInvites(ctx, roomID); err != nil {
-		return nil, fmt.Errorf("revoke active invites: %w", err)
-	}
-
 	code, err := generateCode()
 	if err != nil {
-		return nil, fmt.Errorf("generate code: %w", err)
+		return nil, err
 	}
 
-	qrPayload := "https://apuestec.app/join/" + code
 	expiresAt := time.Now().Add(time.Duration(durationMinutes) * time.Minute)
-
-	invite, err := s.repo.Create(ctx, roomID, code, qrPayload, userID, expiresAt)
+	invite, err := s.repo.Replace(ctx, roomID, hashCode(code), userID, expiresAt)
 	if err != nil {
-		return nil, fmt.Errorf("create invite: %w", err)
+		return nil, err
 	}
 
-	return toInviteResponse(invite), nil
+	return &InviteResponse{
+		ID:        invite.ID,
+		RoomID:    invite.RoomID,
+		Code:      code,
+		JoinURL:   s.frontendURL + "/join/" + code,
+		ExpiresAt: invite.ExpiresAt.UTC().Format(time.RFC3339),
+	}, nil
 }
 
-func (s *service) PreviewInvite(ctx context.Context, code string) (*InvitePreviewResponse, error) {
-	invite, err := s.repo.FindByCode(ctx, code)
+// usableInvite devuelve la invitacion y su sala solo si aun se puede usar.
+func (s *service) usableInvite(ctx context.Context, code string) (*RoomInvite, *rooms.Room, error) {
+	invite, err := s.repo.FindByCodeHash(ctx, hashCode(code))
 	if err != nil {
-		return nil, &ServiceError{
-			Status:  http.StatusNotFound,
-			Code:    "INVITE_NOT_FOUND",
-			Message: "invite not found",
-		}
+		return nil, nil, &ServiceError{Status: http.StatusNotFound, Code: "INVITE_NOT_FOUND", Message: "invite not found"}
+	}
+	if invite.RevokedAt != nil {
+		return nil, nil, &ServiceError{Status: http.StatusGone, Code: "INVITE_REVOKED", Message: "this invite has been revoked"}
+	}
+	if time.Now().After(invite.ExpiresAt) {
+		return nil, nil, &ServiceError{Status: http.StatusGone, Code: "INVITE_EXPIRED", Message: "this invite has expired"}
 	}
 
 	room, err := s.roomRepo.FindByID(ctx, invite.RoomID)
 	if err != nil {
-		return nil, &ServiceError{
-			Status:  http.StatusNotFound,
-			Code:    "ROOM_NOT_FOUND",
-			Message: "room not found",
-		}
+		return nil, nil, &ServiceError{Status: http.StatusNotFound, Code: "ROOM_NOT_FOUND", Message: "room not found"}
+	}
+	if room.Status != rooms.RoomStatusActive {
+		return nil, nil, &ServiceError{Status: http.StatusBadRequest, Code: "ROOM_NOT_ACTIVE", Message: "room is not active"}
+	}
+	return invite, room, nil
+}
+
+func (s *service) PreviewInvite(ctx context.Context, code string) (*InvitePreviewResponse, error) {
+	invite, room, err := s.usableInvite(ctx, code)
+	if err != nil {
+		return nil, err
 	}
 
-	isExpired := time.Now().After(invite.ExpiresAt)
 	desc := ""
 	if room.Description != nil {
 		desc = *room.Description
 	}
 
 	return &InvitePreviewResponse{
-		Code:            invite.Code,
 		RoomName:        room.Name,
 		RoomDescription: desc,
-		ExpiresAt:       invite.ExpiresAt.Format(time.RFC3339),
-		IsExpired:       isExpired,
+		ExpiresAt:       invite.ExpiresAt.UTC().Format(time.RFC3339),
 	}, nil
 }
 
 func (s *service) JoinRoom(ctx context.Context, code, userID string) (*JoinResponse, error) {
-	invite, err := s.repo.FindByCode(ctx, code)
+	invite, room, err := s.usableInvite(ctx, code)
 	if err != nil {
-		return nil, &ServiceError{
-			Status:  http.StatusNotFound,
-			Code:    "INVITE_NOT_FOUND",
-			Message: "invite not found",
-		}
-	}
-
-	if time.Now().After(invite.ExpiresAt) {
-		return nil, &ServiceError{
-			Status:  http.StatusGone,
-			Code:    "INVITE_EXPIRED",
-			Message: "this invite has expired",
-		}
-	}
-
-	if invite.RevokedAt != nil {
-		return nil, &ServiceError{
-			Status:  http.StatusGone,
-			Code:    "INVITE_REVOKED",
-			Message: "this invite has been revoked",
-		}
-	}
-
-	if invite.UsedAt != nil {
-		return nil, &ServiceError{
-			Status:  http.StatusGone,
-			Code:    "INVITE_USED",
-			Message: "this invite has already been used",
-		}
-	}
-
-	room, err := s.roomRepo.FindByID(ctx, invite.RoomID)
-	if err != nil {
-		return nil, &ServiceError{
-			Status:  http.StatusNotFound,
-			Code:    "ROOM_NOT_FOUND",
-			Message: "room not found",
-		}
-	}
-
-	if room.Status != "ACTIVE" {
-		return nil, &ServiceError{
-			Status:  http.StatusBadRequest,
-			Code:    "ROOM_NOT_ACTIVE",
-			Message: "room is not active",
-		}
+		return nil, err
 	}
 
 	existingRole, err := s.memberRepo.GetMemberRole(ctx, invite.RoomID, userID)
-	if err == nil && existingRole != "" {
-		return nil, &ServiceError{
-			Status:  http.StatusConflict,
-			Code:    "ALREADY_MEMBER",
-			Message: "you are already a member of this room",
-		}
+	if err != nil {
+		return nil, fmt.Errorf("get member role: %w", err)
+	}
+	if existingRole != "" {
+		return nil, &ServiceError{Status: http.StatusConflict, Code: "ALREADY_MEMBER", Message: "you are already a member of this room"}
 	}
 
-	if err := s.repo.MarkUsed(ctx, invite.ID); err != nil {
-		return nil, fmt.Errorf("mark invite used: %w", err)
-	}
-
-	if err := s.memberRepo.AddMember(ctx, invite.RoomID, userID, "MEMBER"); err != nil {
+	if err := s.memberRepo.AddMember(ctx, invite.RoomID, userID, rooms.RoomRoleMember); err != nil {
 		return nil, fmt.Errorf("add member: %w", err)
 	}
-
-	return &JoinResponse{
-		RoomID:   room.ID,
-		RoomName: room.Name,
-		Role:     "MEMBER",
-	}, nil
-}
-
-func toInviteResponse(invite *RoomInvite) *InviteResponse {
-	resp := &InviteResponse{
-		ID:        invite.ID,
-		RoomID:    invite.RoomID,
-		Code:      invite.Code,
-		CreatedBy: invite.CreatedBy,
-		ExpiresAt: invite.ExpiresAt.Format(time.RFC3339),
-		CreatedAt: invite.CreatedAt.Format(time.RFC3339),
+	if err := s.repo.RegisterUse(ctx, invite.ID); err != nil {
+		return nil, err
 	}
 
-	if invite.QRPayload != nil {
-		resp.QRPayload = *invite.QRPayload
-	}
-
-	if invite.UsedAt != nil {
-		s := invite.UsedAt.Format(time.RFC3339)
-		resp.UsedAt = &s
-	}
-
-	if invite.RevokedAt != nil {
-		s := invite.RevokedAt.Format(time.RFC3339)
-		resp.RevokedAt = &s
-	}
-
-	return resp
+	return &JoinResponse{RoomID: room.ID, RoomName: room.Name, Role: rooms.RoomRoleMember}, nil
 }

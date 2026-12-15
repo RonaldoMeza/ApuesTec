@@ -27,8 +27,8 @@ func NewRepository(db *pgxpool.Pool) Repository {
 
 func (r *repository) ListMembers(ctx context.Context, roomID string) ([]MemberResponse, error) {
 	query := `
-		SELECT rm.id, rm.room_id, rm.user_id, u.full_name, u.email, rm.role,
-		       TO_CHAR(rm.joined_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as joined_at
+		SELECT rm.id, rm.room_id, rm.user_id, u.full_name, rm.role,
+		       TO_CHAR(rm.joined_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as joined_at
 		FROM room_members rm
 		JOIN users u ON u.id = rm.user_id
 		WHERE rm.room_id = $1
@@ -43,7 +43,7 @@ func (r *repository) ListMembers(ctx context.Context, roomID string) ([]MemberRe
 	var members []MemberResponse
 	for rows.Next() {
 		var m MemberResponse
-		if err := rows.Scan(&m.ID, &m.RoomID, &m.UserID, &m.FullName, &m.Email, &m.Role, &m.JoinedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.RoomID, &m.UserID, &m.FullName, &m.Role, &m.JoinedAt); err != nil {
 			return nil, fmt.Errorf("scan member row: %w", err)
 		}
 		members = append(members, m)

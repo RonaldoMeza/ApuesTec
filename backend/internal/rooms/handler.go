@@ -22,7 +22,7 @@ func (h *Handler) Create(c *gin.Context) {
 	clientIP := c.ClientIP()
 	var req CreateRoomRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 
@@ -33,7 +33,7 @@ func (h *Handler) Create(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", "an unexpected error occurred")
 		return
 	}
 	response.OK(c, result, "room created successfully")
@@ -49,7 +49,7 @@ func (h *Handler) ListMyRooms(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", "an unexpected error occurred")
 		return
 	}
 	response.OK(c, result, "rooms retrieved successfully")
@@ -73,7 +73,7 @@ func (h *Handler) SearchPublic(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", "an unexpected error occurred")
 		return
 	}
 	response.OK(c, result, "public rooms retrieved successfully")
@@ -90,7 +90,7 @@ func (h *Handler) GetByID(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", "an unexpected error occurred")
 		return
 	}
 	response.OK(c, result, "room retrieved successfully")
@@ -101,7 +101,7 @@ func (h *Handler) Update(c *gin.Context) {
 	roomID := c.Param("id")
 	var req UpdateRoomRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 
@@ -112,7 +112,7 @@ func (h *Handler) Update(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", "an unexpected error occurred")
 		return
 	}
 	response.OK(c, result, "room updated successfully")
@@ -129,7 +129,7 @@ func (h *Handler) Close(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", "an unexpected error occurred")
 		return
 	}
 	response.OK(c, result, "room closed successfully")
@@ -140,7 +140,7 @@ func (h *Handler) JoinPublic(c *gin.Context) {
 	roomID := c.Param("id")
 	var req JoinPublicRoomRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 
@@ -151,7 +151,7 @@ func (h *Handler) JoinPublic(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "ROOMS_ERROR", "an unexpected error occurred")
 		return
 	}
 	response.OK(c, result, "joined room successfully")
@@ -168,7 +168,7 @@ func (h *Handler) GetLeaderboard(c *gin.Context) {
 			response.Error(c, svcErr.Status, svcErr.Code, svcErr.Message)
 			return
 		}
-		response.Error(c, http.StatusInternalServerError, "LEADERBOARD_ERROR", err.Error())
+		response.Error(c, http.StatusInternalServerError, "LEADERBOARD_ERROR", "an unexpected error occurred")
 		return
 	}
 	response.OK(c, result, "room leaderboard retrieved successfully")

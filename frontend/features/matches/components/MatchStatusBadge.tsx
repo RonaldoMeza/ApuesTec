@@ -1,35 +1,20 @@
-"use client";
+import { Chip } from "@heroui/react";
+import { Ban, CalendarClock, CircleCheck, Lock } from "lucide-react";
 
-const statusConfig: Record<string, { label: string; className: string }> = {
-  SCHEDULED: {
-    label: "Programado",
-    className: "bg-blue-500/10 text-blue-400 border-blue-500/30",
-  },
-  LOCKED: {
-    label: "Bloqueado",
-    className: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-  },
-  FINISHED: {
-    label: "Finalizado",
-    className: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-  },
-  CANCELLED: {
-    label: "Cancelado",
-    className: "bg-red-500/10 text-red-400 border-red-500/30",
-  },
-};
+const STATUS = {
+  SCHEDULED: { label: "Programado", color: "accent", icon: CalendarClock },
+  LOCKED: { label: "Bloqueado", color: "warning", icon: Lock },
+  FINISHED: { label: "Finalizado", color: "success", icon: CircleCheck },
+  CANCELLED: { label: "Cancelado", color: "danger", icon: Ban },
+} as const;
 
 export function MatchStatusBadge({ status }: { status: string }) {
-  const config = statusConfig[status] || {
-    label: status,
-    className: "bg-gray-500/10 text-gray-400 border-gray-500/30",
-  };
-
+  const config = STATUS[status as keyof typeof STATUS] ?? STATUS.SCHEDULED;
+  const Icon = config.icon;
   return (
-    <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${config.className}`}
-    >
+    <Chip size="sm" variant="soft" color={config.color} className="shrink-0 gap-1">
+      <Icon className="size-3" aria-hidden />
       {config.label}
-    </span>
+    </Chip>
   );
 }

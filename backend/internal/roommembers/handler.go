@@ -37,7 +37,7 @@ func (h *Handler) ChangeRole(c *gin.Context) {
 
 	var req ChangeRoleRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		response.ValidationError(c, err)
 		return
 	}
 

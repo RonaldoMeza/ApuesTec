@@ -17,7 +17,7 @@ func NewHandler(service Service) *Handler {
 }
 
 func (h *Handler) RebuildAllScores(c *gin.Context) {
-	if err := h.service.RebuildAllUserScores(c.Request.Context()); err != nil {
+	if err := h.service.RecalculateAll(c.Request.Context()); err != nil {
 		response.Error(c, http.StatusInternalServerError, "REBUILD_ERROR", "failed to rebuild all user scores")
 		return
 	}
